@@ -51,4 +51,4 @@ def read_journal(count=1000, first=False, priority=None):
 
 def counts(rows):
     tally = Counter(row.priority for row in rows)
-    return sum(tally[p] for p in range(4)), tally[4]
+    return tuple(tally[p] for p in range(6))

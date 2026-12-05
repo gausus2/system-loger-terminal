@@ -166,12 +166,12 @@ def run(win):
         pass
     rows, selected, top, offset = [], 0, 0, 0
     notice = ""
-    errors = warnings = 0
+    totals = (0,) * 6
     line_mode = 5  # Last 1000, as in earlier versions.
     level_mode = 0  # All priorities.
 
     def refresh(requested=None, requested_level=None):
-        nonlocal rows, selected, top, notice, errors, warnings, line_mode, offset, level_mode
+        nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode
         mode = line_mode if requested is None else requested
         label, count, first = LINE_OPTIONS[mode]
         level = level_mode if requested_level is None else requested_level
@@ -185,7 +185,7 @@ def run(win):
             level_mode = level
             syntax.cache_clear()
             rows = new_rows
-            errors, warnings = counts(rows)
+            totals = counts(rows)
             selected = 0 if first else max(0, len(rows)-1)
             top = selected
             offset = 0
@@ -194,7 +194,9 @@ def run(win):
     refresh()
     while True:
         h, w = win.getmaxyx()
-        page = max(1, h-5)
+        split_status = w < 105
+        status_rows = 2 if split_status else 1
+        page = max(1, h-4-status_rows)
         selected = max(0, min(selected, len(rows)-1))
         top = max(0, min(top, max(0, len(rows)-page)))
         if selected < top:
@@ -202,7 +204,7 @@ def run(win):
         elif selected >= top + page:
             top = selected-page+1
         win.erase()
-        if h < 7 or w < 25:
+        if h < 7 + int(split_status) or w < 25:
             put(win, 0, 0, "Resize terminal (q quits)")
         else:
             fill(win, 0, palette["bar"])
@@ -214,13 +216,21 @@ def run(win):
                 paint_entry(win, y, row, palette, top+y-3 == selected, offset)
             status = f"Line {selected+1 if rows else 0:,}/{len(rows):,} | "
             if notice:
-                put(win, h-2, 0, notice, curses.A_BOLD)
-            else:
-                put(win, h-2, 0, status, curses.A_BOLD)
-                err = f"Errors: {errors:,}"
-                put(win, h-2, len(status), err, palette.get("error", 0) | curses.A_BOLD)
-                put(win, h-2, len(status)+len(err), " | ")
-                put(win, h-2, len(status)+len(err)+3, f"Warnings: {warnings:,}", palette.get("warning", 0) | curses.A_BOLD)
+                fill(win, 1, 0)
+                put(win, 1, 0, notice, curses.A_BOLD)
+            status_y = h-1-status_rows
+            put(win, status_y, 0, status, curses.A_BOLD)
+            x = len(status)
+            for p, label in enumerate(("EMERG", "ALERT", "CRIT", "ERROR", "WARN", "NOTICE")):
+                if split_status and p == 3:
+                    status_y += 1
+                    x = 0
+                value = f"{label}: {totals[p]:,}"
+                put(win, status_y, x, value, palette.get(p, 0) | curses.A_BOLD)
+                x += len(value)
+                if p < 5 and not (split_status and p == 2):
+                    put(win, status_y, x, " | ")
+                    x += 3
             fill(win, h-1, palette["menu"])
             x = 0
             for shortcut, label in (("F1","Help"), ("F2","Lines"), ("F3","Level"), ("F5","Refresh"), ("F10","Quit"),
@@ -259,7 +269,7 @@ def run(win):
                 elif buttons & getattr(curses, "BUTTON5_PRESSED", 0):
                     selected += 3
                 elif buttons & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED):
-                    if h >= 7 and 3 <= my < h-2 and top+my-3 < len(rows):
+                    if h >= 7 and 3 <= my < h-1-status_rows and top+my-3 < len(rows):
                         selected = top+my-3
             except curses.error:
                 pass
