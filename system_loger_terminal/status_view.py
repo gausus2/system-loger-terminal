@@ -64,7 +64,7 @@ def report_lines(data, period):
         line(entry, 4)
     return rows
 
-def show(win, palette, put, fill, choice_menu, time_input):
+def show(win, palette, put, fill, choice_menu, time_input, namespace='Default'):
     """Read-only report view; scan on a worker while the terminal stays responsive."""
     period_index = 2
     period = PERIOD_OPTIONS[period_index][0]
@@ -85,7 +85,7 @@ def show(win, palette, put, fill, choice_menu, time_input):
         selected_period, selected_custom = period, custom
         def worker():
             try:
-                data = SystemStatus.scan(None, selected_period, "Default", selected_custom)
+                data = SystemStatus.scan(None, selected_period, namespace, selected_custom)
                 result.put((data, None))
             except Exception as exc:
                 result.put((None, str(exc)))
@@ -112,7 +112,7 @@ def show(win, palette, put, fill, choice_menu, time_input):
             top = max(0, min(top, max(0, len(rows)-page)))
             win.erase()
             fill(win, 0, palette["bar"])
-            put(win, 0, 0, "System Status | LOCAL | " + period, palette["bar"])
+            put(win, 0, 0, "System Status | LOCAL | Namespace: " + namespace + " | " + period, palette["bar"])
             for y, (line, level) in enumerate(rows[top:top+page], 1):
                 attr = palette.get(level, 0)
                 if line.startswith(("JOURNAL ", "CURRENT FAILED ", "TOP 20 ", "TOP 30 ")):

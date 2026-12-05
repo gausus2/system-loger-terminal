@@ -8,6 +8,7 @@ import socket
 import unicodedata
 from . import __version__, colors, status_view, unit_view
 from .journal import read_journal, counts
+from .namespaces import discover_namespaces
 from .clipboard import copy_lines
 from .LnavColors import spans
 from functools import lru_cache
@@ -63,7 +64,8 @@ HELP = [
     "F9 or r: refresh",
     "F6: Since / Between time selection",
     "Enter: Unit Info for current journal line",
-    "F1: Menu (Help / System Status)",
+    "F1: Menu (Namespace / System Status / Help)",
+    "s: select journal namespace (Default / * / named)",
     "F10 or q: quit",
     "Press any key to return",
 ]
@@ -329,6 +331,7 @@ def run(win):
     level_mode = 0  # All priorities.
     exact_mode = False  # F3 threshold and F4 exact are mutually exclusive.
     time_mode = (0, "", "", "All")
+    namespace = "Default"
     follow = False
     next_refresh = 0.0
     query = ""
@@ -366,8 +369,8 @@ def run(win):
         flash_until = time.monotonic()+3.0
 
 
-    def refresh(requested=None, requested_level=None, requested_exact=None, requested_time=None, quiet=False):
-        nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode, exact_mode, time_mode, range_anchor, copy_note
+    def refresh(requested=None, requested_level=None, requested_exact=None, requested_time=None, quiet=False, requested_namespace=None):
+        nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode, exact_mode, time_mode, range_anchor, copy_note, namespace
         mode = line_mode if requested is None else requested
         label, count, first = LINE_OPTIONS[mode]
         level = level_mode if requested_level is None else requested_level
@@ -376,16 +379,18 @@ def run(win):
             exact = False
         level_label, priority = (EXACT_LEVEL_OPTIONS if exact else LEVEL_OPTIONS)[level]
         active_time = time_mode if requested_time is None else requested_time
+        active_namespace = namespace if requested_namespace is None else requested_namespace
         if not quiet:
             win.erase()
             put(win, 0, 0, "Reading journal: " + label + " | " + level_label + "...")
             win.refresh()
         try:
-            new_rows, notice = read_journal(count, first, priority, active_time[1], active_time[2])
+            new_rows, notice = read_journal(count, first, priority, active_time[1], active_time[2], active_namespace)
             line_mode = mode
             level_mode = level
             exact_mode = exact
             time_mode = active_time
+            namespace = active_namespace
             syntax.cache_clear()
             rows = new_rows
             marked.clear()
@@ -400,6 +405,18 @@ def run(win):
             index_search()
         except Exception as exc:
             notice = str(exc).replace("\n", " ")
+    def select_namespace():
+        nonlocal follow
+        names = ["Default", "*"] + discover_namespaces()
+        if namespace not in names:
+            names.append(namespace)
+        chosen = choice_menu(win, names.index(namespace), palette,
+                             tuple((name,) for name in names), "Namespace",
+                             ord("s"), "Default: standard journal | *: all namespaces")
+        if chosen is not None and names[chosen] != namespace:
+            follow = False
+            refresh(requested_namespace=names[chosen])
+
     refresh()
     while True:
         now = time.monotonic()
@@ -427,7 +444,7 @@ def run(win):
         else:
             fill(win, 0, palette["bar"])
             put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()} | Follow: {'ON' if follow else 'OFF'} | Mouse: {'ON' if mouse_enabled else 'OFF'}", palette["bar"])
-            put(win, 1, 0, f"System | Default | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,} | Time: {time_mode[3]}")
+            put(win, 1, 0, f"System | Namespace: {namespace} | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,} | Time: {time_mode[3]}")
             fill(win, 2, palette["bar"])
             put(win, 2, 0, HEADER, palette["bar"], offset)
             for y, row in enumerate(rows[top:top+page], 3):
@@ -591,7 +608,7 @@ def run(win):
         if key in (10, 13, curses.KEY_ENTER):
             follow = False
             if rows and rows[selected].unit:
-                unit_view.show(win, palette, put, fill, syntax, cell_width, rows[selected].unit)
+                unit_view.show(win, palette, put, fill, syntax, cell_width, rows[selected].unit, namespace)
             else:
                 copy_note = "No systemd unit associated with this journal entry"
             continue
@@ -624,14 +641,18 @@ def run(win):
                    curses.KEY_UP, curses.KEY_DOWN, curses.KEY_PPAGE, curses.KEY_NPAGE,
                    curses.KEY_HOME, curses.KEY_MOUSE, *map(ord, "eEwWiI")):
             follow = False
-        if key == curses.KEY_F1:
+        if key == ord("s"):
+            select_namespace()
+        elif key == curses.KEY_F1:
             follow = False
-            options = (("System Status",), ("Help",), ("Back",))
+            options = (("System Status",), ("Namespace",), ("Help",), ("Back",))
             chosen = choice_menu(win, 0, palette, options, "F1 - Menu",
                                  curses.KEY_F1, "Enter Open | Esc Back")
             if chosen == 0:
-                status_view.show(win, palette, put, fill, choice_menu, time_input)
+                status_view.show(win, palette, put, fill, choice_menu, time_input, namespace)
             elif chosen == 1:
+                select_namespace()
+            elif chosen == 2:
                 win.erase()
                 for y, line in enumerate(HELP):
                     put(win, y, 0, line)

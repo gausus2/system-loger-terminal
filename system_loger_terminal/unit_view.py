@@ -8,7 +8,7 @@ from .clipboard import copy_lines
 from .journal import clean, parse_entry
 from .LogHighlight import classify_line
 
-def read_details(unit, journal):
+def read_details(unit, journal, namespace='Default'):
     if not journal:
         result = Remote.run(None, ["systemctl", "--no-pager", "--full", "status", "--", unit], timeout=20)
         # Inactive/failed units may return nonzero while providing valid status.
@@ -16,6 +16,8 @@ def read_details(unit, journal):
         return [(clean(line), classify_line(line)) for line in output.splitlines()], f"Exit code: {result.returncode}"
     rows = []
     cmd = ["journalctl", "--no-pager", "--all", "--output=json", "--unit=" + unit]
+    if namespace != "Default":
+        cmd.append("--namespace=" + namespace)
     with Remote.stream(None, cmd, timeout=120) as (lines, state):
         for line in lines:
             try:
@@ -25,7 +27,7 @@ def read_details(unit, journal):
                 continue
     return rows, clean(state.get("stderr", "")) or f"{len(rows):,} entries"
 
-def show(win, palette, put, fill, syntax, cell_width, unit):
+def show(win, palette, put, fill, syntax, cell_width, unit, namespace='Default'):
     """Open current unit status; F2 switches to all retained unit messages."""
     journal = False
     rows = []
@@ -42,7 +44,7 @@ def show(win, palette, put, fill, syntax, cell_width, unit):
         mode = journal
         def worker():
             try:
-                results.put(read_details(unit, mode))
+                results.put(read_details(unit, mode, namespace))
             except Exception as exc:
                 results.put(([(clean(str(exc)), "error")], "Read failed"))
         threading.Thread(target=worker, daemon=True).start()
@@ -64,7 +66,7 @@ def show(win, palette, put, fill, syntax, cell_width, unit):
             top = max(0, min(top, max(0, len(rows)-page)))
             win.erase()
             fill(win, 0, palette["bar"])
-            put(win, 0, 0, ("Unit Journal" if journal else "Unit Info") + " | " + unit + " | LOCAL", palette["bar"])
+            put(win, 0, 0, ("Unit Journal" if journal else "Unit Info") + " | " + unit + " | LOCAL | Namespace: " + namespace, palette["bar"])
             for y, (line, level) in enumerate(rows[top:top+page], 1):
                 base = palette.get(level, 0)
                 put(win, y, 0, line, base, offset)

@@ -36,8 +36,10 @@ def parse_entry(item):
     return Entry(stamp, effective_priority(item), clean(display_sender(item)),
                  clean(message_text(item.get("MESSAGE", "")).replace("\n", " ⏎ ")), unit)
 
-def read_journal(count=1000, first=False, priority=None, since='', until=''):
+def read_journal(count=1000, first=False, priority=None, since='', until='', namespace='Default'):
     cmd = ["journalctl", "--system", "--no-pager", "--output=json"]
+    if namespace != "Default":
+        cmd.append("--namespace=" + namespace)
     if since:
         cmd.append("--since=" + since)
     if until:
