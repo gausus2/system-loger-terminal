@@ -73,4 +73,5 @@ def init():
     # After the pulse, retain only white text on the normal background.
     result["search4"] = pair(7, bg, curses.A_NORMAL)
     result["search_off"] = result["search4"]
+    result["marked"] = pair(0, nearest("#72bfc5", 6), curses.A_REVERSE | curses.A_BOLD)
     return result

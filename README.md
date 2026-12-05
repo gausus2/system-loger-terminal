@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.13** — white text after search pulse.
+Version **0.1.14** — multiline selection and clipboard.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,14 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.14
+
+- Space toggles individual journal line marks. Shift+Up/Down extends or shrinks a contiguous range while retaining other marked lines; supported terminal key mappings required.
+- Marked lines have a distinct cyan background. Escape clears marks first, then search on another press.
+- F5 or c copies complete formatted journal lines (including off-screen text) in journal order. If nothing is marked, copies the current line. Standard paste works in the destination.
+- Clipboard uses existing wl-copy/xclip/xsel where available locally, otherwise OSC 52 if supported by the terminal. OSC 52 is unconfirmed and limited to 100,000 encoded bytes; large selections are not silently truncated. No mandatory new dependencies.
+- Marks pause Follow and are cleared after a successful journal reload to avoid copying the wrong records.
 
 ## 0.1.13
 
@@ -111,6 +119,9 @@ Local system journal, latest 1000 entries, severity colors (including WARP embed
 | F2 | Lines |
 | F3 | Level |
 | F4 | Filter Level |
+| F5 / c | Copy marked lines |
+| Space | Toggle line mark |
+| Shift+Up/Down | Extend selection |
 | F9 / r | Refresh |
 | F7 / Ctrl+F | Regex search |
 | F8 | Follow |

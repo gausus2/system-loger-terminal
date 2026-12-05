@@ -8,6 +8,7 @@ import socket
 import unicodedata
 from . import __version__, colors
 from .journal import read_journal, counts
+from .clipboard import copy_lines
 from .LnavColors import spans
 from functools import lru_cache
 
@@ -52,7 +53,9 @@ HELP = [
     "F4: filter one exact level (All clears level filter)",
     "F7 / Ctrl+F: inline regex search (smart case)",
     "n / N: next / previous match (wrap around)",
-    "Esc: clear search highlighting",
+    "Space: toggle line mark | Shift+Up/Down: mark range",
+    "F5 or c: copy complete marked lines to clipboard",
+    "Esc: clear marks first, then search highlighting",
     "F8: toggle Follow (refresh every 3 seconds)",
     "F9 or r: refresh",
     "F6: Since / Between time selection",
@@ -107,8 +110,16 @@ def cell_width(text):
                2 if unicodedata.east_asian_width(c) in ("W", "F") else 1
                for c in text)
 
-def paint_entry(win, y, row, palette, selected, offset, matches=(), flash=4):
+def paint_entry(win, y, row, palette, selected, offset, matches=(), flash=4, marked=False):
     line = row.line
+    if marked:
+        # A distinct full-width mark; selection never changes the source text.
+        attr = palette.get("marked", curses.A_REVERSE | curses.A_BOLD)
+        if selected:
+            attr |= curses.A_UNDERLINE
+        fill(win, y, attr)
+        put(win, y, 0, line, attr, offset)
+        return
     selection = palette.get("selected", curses.A_REVERSE) if selected else 0
     base = palette.get(row.priority, 0)
     if selected:
@@ -323,6 +334,10 @@ def run(win):
     draft = ""
     cursor = 0
     search_error = ""
+    marked = set()
+    range_anchor = None
+    range_base = set()
+    copy_note = ""
 
     def index_search():
         nonlocal hits, hit_rows
@@ -345,7 +360,7 @@ def run(win):
 
 
     def refresh(requested=None, requested_level=None, requested_exact=None, requested_time=None, quiet=False):
-        nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode, exact_mode, time_mode
+        nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode, exact_mode, time_mode, range_anchor, copy_note
         mode = line_mode if requested is None else requested
         label, count, first = LINE_OPTIONS[mode]
         level = level_mode if requested_level is None else requested_level
@@ -366,6 +381,10 @@ def run(win):
             time_mode = active_time
             syntax.cache_clear()
             rows = new_rows
+            marked.clear()
+            range_anchor = None
+            range_base.clear()
+            copy_note = ""
             totals = counts(rows)
             selected = 0 if first else max(0, len(rows)-1)
             top = selected
@@ -385,7 +404,7 @@ def run(win):
         h, w = win.getmaxyx()
         split_status = w < 105
         status_rows = 2 if split_status else 1
-        search_rows = int(editing or bool(query) or bool(search_note))
+        search_rows = int(editing or bool(query) or bool(search_note) or bool(copy_note))
         footer_y = h-1-search_rows
         page = max(1, footer_y-3-status_rows)
         selected = max(0, min(selected, len(rows)-1))
@@ -404,8 +423,10 @@ def run(win):
             fill(win, 2, palette["bar"])
             put(win, 2, 0, HEADER, palette["bar"], offset)
             for y, row in enumerate(rows[top:top+page], 3):
-                paint_entry(win, y, row, palette, top+y-3 == selected, offset, hits.get(top+y-3, ()), flash)
+                paint_entry(win, y, row, palette, top+y-3 == selected, offset, hits.get(top+y-3, ()), flash, top+y-3 in marked)
             status = f"Line {selected+1 if rows else 0:,}/{len(rows):,} | "
+            if marked:
+                status = f"Marked: {len(marked):,} | " + status
             if notice:
                 fill(win, 1, 0)
                 put(win, 1, 0, notice, curses.A_BOLD)
@@ -425,7 +446,7 @@ def run(win):
                     x += 3
             fill(win, footer_y, palette["menu"])
             x = 0
-            for shortcut, label in (("F1","Help"), ("F2","Lines"), ("F3","Level"), ("F4","Filter Level"), ("F6","Time"), ("F7","Regex"), ("F8","Follow" if not follow else "Stop"), ("F9","Refresh"), ("F10","Quit")):
+            for shortcut, label in (("F1","Help"), ("F2","Lines"), ("F3","Level"), ("F4","Filter Level"), ("F5","Copy"), ("F6","Time"), ("F7","Regex"), ("F8","Follow" if not follow else "Stop"), ("F9","Refresh"), ("F10","Quit")):
                 put(win, footer_y, x, shortcut, palette["key"])
                 x += len(shortcut)
                 put(win, footer_y, x, " "+label+" ", palette["menu"])
@@ -449,7 +470,7 @@ def run(win):
                         pass
                 else:
                     current_hit = bisect.bisect_left(hit_rows, selected)+1 if selected in hits else 0
-                    text = search_note or f"Regex: {query} | Match {current_hit}/{len(hit_rows)} | n Next | N Prev | Esc Clear"
+                    text = copy_note or search_note or f"Regex: {query} | Match {current_hit}/{len(hit_rows)} | n Next | N Prev | Esc Clear"
                     put(win, y, 0, text, palette.get("search_off", 0))
         try:
             curses.curs_set(1 if editing else 0)
@@ -505,6 +526,44 @@ def run(win):
             continue
         if key in (ord("q"), curses.KEY_F10):
             return
+        # ncurses exposes shifted arrows via extended terminfo names on xterm.
+        try:
+            name = curses.keyname(key)
+        except curses.error:
+            name = b""
+        shift_up = key == getattr(curses, "KEY_SR", -999) or name in (b"kUP", b"KEY_SUP")
+        shift_down = key == getattr(curses, "KEY_SF", -999) or name in (b"kDN", b"KEY_SDOWN")
+        if shift_up or shift_down:
+            follow = False
+            copy_note = ""
+            if rows:
+                if range_anchor is None:
+                    range_anchor = selected
+                    range_base = set(marked)
+                selected = max(0, min(len(rows)-1, selected + (-1 if shift_up else 1)))
+                marked.clear()
+                marked.update(range_base)
+                marked.update(range(min(range_anchor, selected), max(range_anchor, selected)+1))
+            continue
+        range_anchor = None
+        range_base.clear()
+        if key == ord(" "):
+            follow = False
+            copy_note = ""
+            if rows:
+                if selected in marked:
+                    marked.remove(selected)
+                else:
+                    marked.add(selected)
+            continue
+        if key in (curses.KEY_F5, ord("c")):
+            follow = False
+            indices = sorted(marked) if marked else ([selected] if rows else [])
+            if indices:
+                copy_note = copy_lines(rows[i].line for i in indices) + f" | {len(indices):,} line(s)"
+            else:
+                copy_note = "No journal lines to copy"
+            continue
         if key in (curses.KEY_F2, curses.KEY_F3, curses.KEY_F4, curses.KEY_F6,
                    curses.KEY_UP, curses.KEY_DOWN, curses.KEY_PPAGE, curses.KEY_NPAGE,
                    curses.KEY_HOME, curses.KEY_MOUSE, *map(ord, "eEwWiI")):
@@ -536,6 +595,7 @@ def run(win):
                 refresh(requested_time=requested)
         elif key in (curses.KEY_F7, 6):
             follow = False
+            copy_note = ""
             editing, draft, cursor = True, query, len(query)
             search_error = ""
         elif key in (ord("n"), ord("N")) and hit_rows:
@@ -547,9 +607,13 @@ def run(win):
                 pos = (bisect.bisect_left(hit_rows, selected)-1) % len(hit_rows)
             go_match(hit_rows[pos])
         elif key == 27:
-            query, pattern, search_note = "", None, ""
-            flash_until = 0.0
-            index_search()
+            if marked or copy_note:
+                marked.clear()
+                copy_note = ""
+            else:
+                query, pattern, search_note = "", None, ""
+                flash_until = 0.0
+                index_search()
         elif key == curses.KEY_F8:
             if follow:
                 follow = False
