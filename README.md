@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.21** — cleaner journal field highlighting.
+Version **0.1.22** — lower CPU cost during journal navigation.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,13 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.22
+
+- Arrow navigation within the visible viewport repaints only the old and new cursor rows, instead of repainting every journal entry. Status and header controls remain updated. Scrolling, resizing, menus, search animations and reloads use the normal full redraw.
+- Cache syntax span column coordinates for up to 512 recently displayed lines, and use fast string slicing and length for ASCII text. Unicode width handling is preserved.
+- Journal entries remain in memory; arrow navigation does not invoke journalctl. Last N still uses the native journalctl line limit. Follow still polls and reloads every three seconds.
+- No new dependencies or changes to journal filters or severity colors. Performance improvement not benchmarked on ARM hardware.
 
 ## 0.1.21
 

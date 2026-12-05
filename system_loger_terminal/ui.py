@@ -72,6 +72,8 @@ HELP = [
 
 def clip(text, start, width):
     """Clip by terminal columns, including wide Unicode characters."""
+    if text.isascii():
+        return text[start:start+width]
     out = []
     pos = 0
     used = 0
@@ -113,9 +115,23 @@ def syntax(line):
     return spans(line)
 
 def cell_width(text):
+    if text.isascii():
+        return len(text)
     return sum(0 if unicodedata.combining(c) else
                2 if unicodedata.east_asian_width(c) in ("W", "F") else 1
                for c in text)
+
+@lru_cache(maxsize=512)
+def column_spans(line):
+    """Compute syntax span terminal coordinates once per recently seen line."""
+    if line.isascii():
+        return tuple((a, b, tag, a, b) for a, b, tag in syntax(line)
+                     if not (a < 27 and b > 21))
+    positions = [0]
+    for c in line:
+        positions.append(positions[-1] + cell_width(c))
+    return tuple((a, b, tag, positions[a], positions[b])
+                 for a, b, tag in syntax(line) if not (a < 27 and b > 21))
 
 def paint_entry(win, y, row, palette, selected, offset, matches=(), flash=4, marked=False):
     line = row.line
@@ -142,11 +158,7 @@ def paint_entry(win, y, row, palette, selected, offset, matches=(), flash=4, mar
     # Keep the authoritative severity column distinct from text hints.
     # Highlight only visible spans; cache recent rows to avoid repeated regex work.
     width = win.getmaxyx()[1]-1
-    for start, end, tag in syntax(line):
-        if start < 27 and end > 21:
-            continue
-        left = cell_width(line[:start])
-        right = left + cell_width(line[start:end])
+    for start, end, tag, left, right in column_spans(line):
         if right <= offset or left >= offset+width:
             continue
         attr = palette.get(tag, base) | selection
@@ -392,6 +404,7 @@ def run(win):
             time_mode = active_time
             namespace = active_namespace
             syntax.cache_clear()
+            column_spans.cache_clear()
             rows = new_rows
             marked.clear()
             range_anchor = None
@@ -471,6 +484,8 @@ def run(win):
             refresh(requested_namespace=names[chosen])
 
     refresh()
+    previous_frame = None
+    cursor_only = False
     while True:
         now = time.monotonic()
         if follow and now >= next_refresh:
@@ -490,7 +505,15 @@ def run(win):
             top = selected
         elif selected >= top + page:
             top = selected-page+1
-        win.erase()
+        # Only an ordinary arrow move can use the two-row redraw fast path.
+        # Menus, resizing, scrolling, search animation and reloads redraw normally.
+        layout = (h, w, top, offset, footer_y, status_rows, follow, flash, len(rows))
+        partial = (cursor_only and not flashing and not follow and
+                   previous_frame is not None and previous_frame[0] == layout and
+                   h >= 7 + int(split_status) + search_rows and w >= 25)
+        cursor_only = False
+        if not partial:
+            win.erase()
         button_regions = []
         namespace_end = 0
         if h < 7 + int(split_status) + search_rows or w < 25:
@@ -504,12 +527,23 @@ def run(win):
             put(win, 1, namespace_end, f" [Tab] | System | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,} | Time: {time_mode[3]}")
             fill(win, 2, palette["bar"])
             put(win, 2, 0, HEADER, palette["bar"], offset)
-            for y, row in enumerate(rows[top:top+page], 3):
-                paint_entry(win, y, row, palette, top+y-3 == selected, offset, hits.get(top+y-3, ()), flash, top+y-3 in marked)
+            if partial:
+                indices = sorted({previous_frame[1], selected})
+            else:
+                indices = range(top, min(len(rows), top+page))
+            for index in indices:
+                if top <= index < top+page and 0 <= index < len(rows):
+                    y = index-top+3
+                    if partial:
+                        fill(win, y, 0)
+                    paint_entry(win, y, rows[index], palette, index == selected, offset, hits.get(index, ()), flash, index in marked)
             status = f"Line {selected+1 if rows else 0:,}/{len(rows):,} | "
             if marked:
                 status = f"Marked: {len(marked):,} | " + status
             status_y = footer_y-status_rows
+            if partial:
+                for y in range(status_y, footer_y):
+                    fill(win, y, 0)
             put(win, status_y, 0, status, curses.A_BOLD)
             x = len(status)
             for p, label in enumerate(("EMERG", "ALERT", "CRIT", "ERROR", "WARN", "NOTICE")):
@@ -558,6 +592,7 @@ def run(win):
         except curses.error:
             pass
         win.refresh()
+        previous_frame = (layout, selected)
         win.timeout(250 if flashing else 500 if follow else -1)
         key = win.getch()
         win.timeout(-1)  # Menus always wait for input.
@@ -767,8 +802,10 @@ def run(win):
             refresh()
         elif key == curses.KEY_UP:
             selected -= 1
+            cursor_only = True
         elif key == curses.KEY_DOWN:
             selected += 1
+            cursor_only = True
         elif key == curses.KEY_PPAGE:
             selected -= page
         elif key == curses.KEY_NPAGE:
