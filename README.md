@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.11** — inline regex search.
+Version **0.1.12** — grayscale search pulse.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,11 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.12
+
+- Regex matches pulse through black, dark gray, gray, white, gray and dark gray, then remain marked in medium gray after three seconds. Text contrast changes with the background.
+- Full grayscale on 256-color terminals; basic terminals approximate with black and white. Other syntax colors and search navigation remain unchanged.
 
 ## 0.1.11
 

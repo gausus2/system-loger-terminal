@@ -64,6 +64,11 @@ def init():
     result["key"] = pair(7, 4, curses.A_REVERSE) | curses.A_BOLD
     result["menu"] = pair(0, 6, curses.A_REVERSE)
     result["selected"] = curses.A_REVERSE
-    result["search_on"] = pair(0, nearest("#e8c46d", 3), curses.A_REVERSE)
-    result["search_off"] = pair(0, nearest("#d98a36", 3), curses.A_REVERSE)
+    # Grayscale pulse with contrasting text; no changes to syntax colors.
+    shades = (("#000000", 7, 0), ("#444444", 7, 0),
+              ("#888888", 0, 7), ("#ffffff", 0, 7))
+    for i, (shade, fg, fallback_bg) in enumerate(shades):
+        result["search"+str(i)] = pair(fg, nearest(shade, fallback_bg),
+                                       curses.A_REVERSE if i >= 2 else curses.A_NORMAL)
+    result["search_off"] = result["search2"]
     return result
