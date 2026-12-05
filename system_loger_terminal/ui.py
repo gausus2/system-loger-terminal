@@ -1,5 +1,7 @@
 """Minimal htop-style journal viewer."""
 import curses
+import datetime
+import re
 import socket
 import unicodedata
 from . import __version__, colors
@@ -26,6 +28,15 @@ EXACT_LEVEL_OPTIONS = tuple(
     for label, priority in LEVEL_OPTIONS
 )
 
+TIME_OPTIONS = (
+    ("All", ""), ("Last 5 minutes", "-5min"), ("Last 15 minutes", "-15min"),
+    ("Last 30 minutes", "-30min"), ("Last 1 hour", "-1h"),
+    ("Last 3 hours", "-3h"), ("Last 6 hours", "-6h"),
+    ("Last 12 hours", "-12h"), ("Last 24 hours", "-24h"),
+    ("Last 2 days", "-2d"), ("Last 7 days", "-7d"), ("Last 30 days", "-30d"),
+    ("Custom...", ""), ("Between...", ""),
+)
+
 HEADER = "Date / Time          Level   Unit / Process: Message"
 HELP = [
     "Up / Down: select line       Left / Right: horizontal scroll",
@@ -38,6 +49,7 @@ HELP = [
     "F3: priority threshold; INFO/DEBUG exact only",
     "F4: filter one exact level (All clears level filter)",
     "F5 or r: reload selected line range",
+    "F6: Since / Between time selection",
     "F10 or q: quit",
     "Press any key to return",
 ]
@@ -169,6 +181,101 @@ def choice_menu(win, current, palette, options, title, cancel_key, hint):
             except curses.error:
                 pass
 
+def time_input(win, palette, title, hint, initial=""):
+    """Editable single-line input; Escape cancels without changing filters."""
+    value = initial
+    cursor = len(value)
+    try:
+        curses.curs_set(1)
+    except curses.error:
+        pass
+    try:
+        while True:
+            h, w = win.getmaxyx()
+            win.erase()
+            fill(win, 0, palette["bar"])
+            put(win, 0, 0, title, palette["bar"])
+            put(win, 1, 0, hint)
+            offset = max(0, cursor-max(1, w-4))
+            put(win, 3, 2, value, curses.A_REVERSE, offset)
+            put(win, h-1, 0, "Enter Accept | Esc Cancel | Ctrl+U Clear", palette["menu"])
+            if h > 4 and w > 4:
+                try:
+                    win.move(3, min(w-2, 2+cursor-offset))
+                except curses.error:
+                    pass
+            win.refresh()
+            key = win.getch()
+            if key == 27:
+                return None
+            if key in (10, 13, curses.KEY_ENTER):
+                return value.strip()
+            if key == curses.KEY_LEFT:
+                cursor = max(0, cursor-1)
+            elif key == curses.KEY_RIGHT:
+                cursor = min(len(value), cursor+1)
+            elif key == curses.KEY_HOME:
+                cursor = 0
+            elif key == curses.KEY_END:
+                cursor = len(value)
+            elif key in (8, 127, curses.KEY_BACKSPACE):
+                if cursor:
+                    value = value[:cursor-1] + value[cursor:]
+                    cursor -= 1
+            elif key == curses.KEY_DC:
+                value = value[:cursor] + value[cursor+1:]
+            elif key == 21:
+                value, cursor = "", 0
+            elif 32 <= key <= 126 and len(value) < 160:
+                value = value[:cursor] + chr(key) + value[cursor:]
+                cursor += 1
+    finally:
+        try:
+            curses.curs_set(0)
+        except curses.error:
+            pass
+
+def select_time(win, palette, current):
+    choice = choice_menu(win, current[0], palette, TIME_OPTIONS,
+                         "F6 - Time", curses.KEY_F6, "Since / Between (local time)")
+    if choice is None:
+        return None
+    label, since = TIME_OPTIONS[choice]
+    if label == "Custom...":
+        value = time_input(win, palette, "Custom time", "5min / 2h / 3d or YYYY-MM-DD HH:MM:SS",
+                           current[1] if current[0] == choice else "")
+        if not value:
+            return None
+        if re.fullmatch(r"\d+\s*(?:min|m|h|d|s|w)", value):
+            value = "-" + value.replace(" ", "")
+        return choice, value, "", "Since " + value
+    if label == "Between...":
+        now = datetime.datetime.now()
+        fmt = "%Y-%m-%d %H:%M:%S"
+        start = current[1] if current[0] == choice else (now-datetime.timedelta(hours=1)).strftime(fmt)
+        end = current[2] if current[0] == choice else now.strftime(fmt)
+        while True:
+            start = time_input(win, palette, "Between - From", "YYYY-MM-DD HH:MM:SS (local time)", start)
+            if start is None:
+                return None
+            end = time_input(win, palette, "Between - To", "YYYY-MM-DD HH:MM:SS (local time)", end)
+            if end is None:
+                return None
+            try:
+                a, b = datetime.datetime.fromisoformat(start), datetime.datetime.fromisoformat(end)
+                if a.tzinfo or b.tzinfo or a > b:
+                    raise ValueError
+            except ValueError:
+                win.erase()
+                put(win, 0, 0, "Invalid local dates or From > To. Press any key to retry.", palette.get("error", 0))
+                win.refresh()
+                if win.getch() == 27:
+                    return None
+                continue
+            start, end = a.strftime(fmt), b.strftime(fmt)
+            return choice, start, end, start + " - " + end
+    return choice, since, "", label
+
 def run(win):
     try:
         curses.curs_set(0)
@@ -187,9 +294,10 @@ def run(win):
     line_mode = 5  # Last 1000, as in earlier versions.
     level_mode = 0  # All priorities.
     exact_mode = False  # F3 threshold and F4 exact are mutually exclusive.
+    time_mode = (0, "", "", "All")
 
-    def refresh(requested=None, requested_level=None, requested_exact=None):
-        nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode, exact_mode
+    def refresh(requested=None, requested_level=None, requested_exact=None, requested_time=None):
+        nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode, exact_mode, time_mode
         mode = line_mode if requested is None else requested
         label, count, first = LINE_OPTIONS[mode]
         level = level_mode if requested_level is None else requested_level
@@ -197,14 +305,16 @@ def run(win):
         if level == 0:
             exact = False
         level_label, priority = (EXACT_LEVEL_OPTIONS if exact else LEVEL_OPTIONS)[level]
+        active_time = time_mode if requested_time is None else requested_time
         win.erase()
         put(win, 0, 0, "Reading journal: " + label + " | " + level_label + "...")
         win.refresh()
         try:
-            new_rows, notice = read_journal(count, first, priority)
+            new_rows, notice = read_journal(count, first, priority, active_time[1], active_time[2])
             line_mode = mode
             level_mode = level
             exact_mode = exact
+            time_mode = active_time
             syntax.cache_clear()
             rows = new_rows
             totals = counts(rows)
@@ -231,7 +341,7 @@ def run(win):
         else:
             fill(win, 0, palette["bar"])
             put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()}", palette["bar"])
-            put(win, 1, 0, f"System | Default | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,}")
+            put(win, 1, 0, f"System | Default | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,} | Time: {time_mode[3]}")
             fill(win, 2, palette["bar"])
             put(win, 2, 0, HEADER, palette["bar"], offset)
             for y, row in enumerate(rows[top:top+page], 3):
@@ -256,7 +366,7 @@ def run(win):
                     x += 3
             fill(win, h-1, palette["menu"])
             x = 0
-            for shortcut, label in (("F1","Help"), ("F2","Lines"), ("F3","Level"), ("F4","Filter Level"), ("F5","Refresh"), ("F10","Quit"),
+            for shortcut, label in (("F1","Help"), ("F2","Lines"), ("F3","Level"), ("F4","Filter Level"), ("F5","Refresh"), ("F6","Time"), ("F10","Quit"),
                                     ("e/E","Error"), ("w/W","Warn"), ("i/I","Notice")):
                 put(win, h-1, x, shortcut, palette["key"])
                 x += len(shortcut)
@@ -287,6 +397,10 @@ def run(win):
                                     "F4 - Filter Level", curses.KEY_F4, "Only selected level | All clears filter")
             if requested is not None and (requested != level_mode or not exact_mode):
                 refresh(requested_level=requested, requested_exact=True)
+        elif key == curses.KEY_F6:
+            requested = select_time(win, palette, time_mode)
+            if requested is not None and requested != time_mode:
+                refresh(requested_time=requested)
         elif key in (curses.KEY_F5, ord("r")):
             refresh()
         elif key == curses.KEY_MOUSE:

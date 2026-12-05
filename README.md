@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.08** — exact level filter.
+Version **0.1.09** — time selection.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,13 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.09
+
+- F6 Time: same presets as GUI stable-0.1.33 (All; 5/15/30 minutes; 1/3/6/12/24 hours; 2/7/30 days).
+- Custom accepts relative times (5min, 2h, 3d) or journalctl-compatible timestamps. Between accepts From and To local timestamps, defaulting to the last hour, and validates their order.
+- Time filters combine with F2/F3/F4 and are retained by F5. Relative times are reevaluated on refresh.
+- Escape cancels; Ctrl+U clears an input. Invalid custom journalctl arguments preserve the previous selection and show the error.
 
 ## 0.1.08
 
@@ -83,6 +90,7 @@ Local system journal, latest 1000 entries, severity colors (including WARP embed
 | F3 | Level |
 | F4 | Filter Level |
 | F5 / r | Refresh |
+| F6 | Time |
 | F10 / q | Quit |
 
 Refresh reloads the selected range and moves to its first entry for First, or its last entry for Last/All. Counts refer only to loaded entries. Journal warnings are displayed in the status line.

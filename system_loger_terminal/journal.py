@@ -30,8 +30,12 @@ def parse_entry(item):
     return Entry(stamp, effective_priority(item), clean(display_sender(item)),
                  clean(message_text(item.get("MESSAGE", "")).replace("\n", " ⏎ ")))
 
-def read_journal(count=1000, first=False, priority=None):
+def read_journal(count=1000, first=False, priority=None, since='', until=''):
     cmd = ["journalctl", "--system", "--no-pager", "--output=json"]
+    if since:
+        cmd.append("--since=" + since)
+    if until:
+        cmd.append("--until=" + until)
     if priority is not None:
         cmd.append("--priority=" + priority)
     if count is not None:
