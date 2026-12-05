@@ -17,7 +17,7 @@ LINE_OPTIONS = (
 LEVEL_OPTIONS = (
     ("All", None), ("EMERG", "emerg"), ("ALERT", "alert"),
     ("CRIT", "crit"), ("ERROR", "err"), ("WARN", "warning"),
-    ("NOTICE", "notice"), ("INFO", "info"), ("DEBUG", "debug"),
+    ("NOTICE", "notice"), ("INFO", "info..info"), ("DEBUG", "debug..debug"),
 )
 
 HEADER = "Date / Time          Level   Unit / Process: Message"
@@ -29,7 +29,7 @@ HELP = [
     "i / I: next / previous notice",
     "Mouse wheel: scroll     Left click: select line",
     "F2: choose First / Last / All entries",
-    "F3: choose priority (selected level and more severe)",
+    "F3: priority threshold; INFO/DEBUG exact only",
     "F5 or r: reload selected line range",
     "F10 or q: quit",
     "Press any key to return",
@@ -246,7 +246,7 @@ def run(win):
                 refresh(requested)
         elif key == curses.KEY_F3:
             requested = choice_menu(win, level_mode, palette, LEVEL_OPTIONS,
-                                    "F3 - Level", curses.KEY_F3, "Selected level and more severe")
+                                    "F3 - Level", curses.KEY_F3, "INFO/DEBUG exact; other levels cumulative")
             if requested != level_mode:
                 refresh(requested_level=requested)
         elif key in (curses.KEY_F5, ord("r")):

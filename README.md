@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.04** — F3 priority selection.
+Version **0.1.05** — exact INFO and DEBUG filters.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,12 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.05
+
+- F3 INFO selects only native journal priority 6 (`--priority=info..info`).
+- F3 DEBUG selects only native journal priority 7 (`--priority=debug..debug`).
+- All and other cumulative priority selections remain unchanged. WARP embedded priority display remains unchanged.
 
 ## 0.1.04
 
