@@ -6,7 +6,7 @@ import time
 import bisect
 import socket
 import unicodedata
-from . import __version__, colors
+from . import __version__, colors, status_view
 from .journal import read_journal, counts
 from .clipboard import copy_lines
 from .LnavColors import spans
@@ -62,6 +62,7 @@ HELP = [
     "F8: toggle Follow (refresh every 3 seconds)",
     "F9 or r: refresh",
     "F6: Since / Between time selection",
+    "F1: Menu (Help / System Status)",
     "F10 or q: quit",
     "Press any key to return",
 ]
@@ -452,7 +453,7 @@ def run(win):
                     x += 3
             fill(win, footer_y, palette["menu"])
             x = 0
-            for shortcut, label in (("F1","Help"), ("F2","Lines"), ("F3","Level"), ("F4","Filter Level"), ("F5","Copy"), ("F6","Time"), ("F7","Regex"), ("F8","Follow" if not follow else "Stop"), ("F9","Refresh"), ("F10","Quit")):
+            for shortcut, label in (("F1","Menu"), ("F2","Lines"), ("F3","Level"), ("F4","Filter Level"), ("F5","Copy"), ("F6","Time"), ("F7","Regex"), ("F8","Follow" if not follow else "Stop"), ("F9","Refresh"), ("F10","Quit")):
                 start_x = x
                 put(win, footer_y, x, shortcut, palette["key"])
                 x += len(shortcut)
@@ -616,11 +617,18 @@ def run(win):
                    curses.KEY_HOME, curses.KEY_MOUSE, *map(ord, "eEwWiI")):
             follow = False
         if key == curses.KEY_F1:
-            win.erase()
-            for y, line in enumerate(HELP):
-                put(win, y, 0, line)
-            win.refresh()
-            win.getch()
+            follow = False
+            options = (("System Status",), ("Help",), ("Back",))
+            chosen = choice_menu(win, 0, palette, options, "F1 - Menu",
+                                 curses.KEY_F1, "Enter Open | Esc Back")
+            if chosen == 0:
+                status_view.show(win, palette, put, fill, choice_menu, time_input)
+            elif chosen == 1:
+                win.erase()
+                for y, line in enumerate(HELP):
+                    put(win, y, 0, line)
+                win.refresh()
+                win.getch()
         elif key == curses.KEY_F2:
             requested = choice_menu(win, line_mode, palette, LINE_OPTIONS,
                                     "F2 - Lines", curses.KEY_F2, "All: may use substantial RAM")

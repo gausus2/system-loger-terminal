@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.16** — native terminal text selection by default.
+Version **0.1.17** — main menu and System Status.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,15 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.17
+
+- F1 Menu contains System Status, Help and Back.
+- System Status reuses the GUI stable-0.1.33 journal scan and timeline calculations without Tkinter. Defaults to the last 24 hours and scans the accessible local system journal independently of main journal filters.
+- All eight priority counts, current failed system units, top 20 sources, top 30 repeated error/warning messages with first/last occurrence, text-based error/warning timelines and a separate estimated boot timeline.
+- F2 Period, F9 Scan, F5 Copy all, arrow/Page/Home/End navigation, horizontal scrolling, Esc Back.
+- Periods: last 10 minutes, hour, 24 hours, 7 days, current boot, all retained, custom. Read-only scan on a worker thread; scan timeout 120 seconds.
+- Main journal state remains unchanged when returning, except Follow pauses. Interactive timeline selection, jump to first occurrence, User Status and AI Diagnostics are not implemented yet.
 
 ## 0.1.16
 
@@ -128,7 +137,7 @@ Local system journal, latest 1000 entries, severity colors (including WARP embed
 | e / E | Next / previous error or higher severity |
 | w / W | Next / previous warning |
 | i / I | Next / previous notice |
-| F1 | Help |
+| F1 | Menu |
 | F2 | Lines |
 | F3 | Level |
 | F4 | Filter Level |
