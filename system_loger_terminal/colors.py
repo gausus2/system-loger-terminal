@@ -64,4 +64,6 @@ def init():
     result["key"] = pair(7, 4, curses.A_REVERSE) | curses.A_BOLD
     result["menu"] = pair(0, 6, curses.A_REVERSE)
     result["selected"] = curses.A_REVERSE
+    result["search_on"] = pair(0, nearest("#e8c46d", 3), curses.A_REVERSE)
+    result["search_off"] = pair(0, nearest("#d98a36", 3), curses.A_REVERSE)
     return result

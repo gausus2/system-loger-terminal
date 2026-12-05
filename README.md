@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.09** — time selection.
+Version **0.1.10** — regex search and follow.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,13 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.10
+
+- F7 / Ctrl+F: Python regex search across currently loaded journal lines (including sender). Smart case: lowercase queries ignore case; uppercase makes the regex case-sensitive.
+- Jump to first matching line, highlight every matching substring, pulse backgrounds for three seconds then retain a steady mark. n/N navigate next/previous matching line with wraparound. Esc clears.
+- F8 Follow refreshes the bounded Last N view every three seconds, preserving filters. Disabled for First, All or fixed Between end time; navigation pauses Follow. This is polling, not journalctl --follow.
+- F9 Refresh replaces F5; r remains a shortcut. No dependencies added.
 
 ## 0.1.09
 
@@ -89,7 +96,11 @@ Local system journal, latest 1000 entries, severity colors (including WARP embed
 | F2 | Lines |
 | F3 | Level |
 | F4 | Filter Level |
-| F5 / r | Refresh |
+| F9 / r | Refresh |
+| F7 / Ctrl+F | Regex search |
+| F8 | Follow |
+| n / N | Next / previous match |
+| Esc | Clear search |
 | F6 | Time |
 | F10 / q | Quit |
 

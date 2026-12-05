@@ -2,6 +2,8 @@
 import curses
 import datetime
 import re
+import time
+import bisect
 import socket
 import unicodedata
 from . import __version__, colors
@@ -48,7 +50,11 @@ HELP = [
     "F2: choose First / Last / All entries",
     "F3: priority threshold; INFO/DEBUG exact only",
     "F4: filter one exact level (All clears level filter)",
-    "F5 or r: reload selected line range",
+    "F7 / Ctrl+F: regex search in loaded journal (smart case)",
+    "n / N: next / previous match (wrap around)",
+    "Esc: clear search highlighting",
+    "F8: toggle Follow (refresh every 3 seconds)",
+    "F9 or r: refresh",
     "F6: Since / Between time selection",
     "F10 or q: quit",
     "Press any key to return",
@@ -101,7 +107,7 @@ def cell_width(text):
                2 if unicodedata.east_asian_width(c) in ("W", "F") else 1
                for c in text)
 
-def paint_entry(win, y, row, palette, selected, offset):
+def paint_entry(win, y, row, palette, selected, offset, matches=(), flash=False):
     line = row.line
     selection = palette.get("selected", curses.A_REVERSE) if selected else 0
     base = palette.get(row.priority, 0)
@@ -127,6 +133,14 @@ def paint_entry(win, y, row, palette, selected, offset):
             continue
         attr = palette.get(tag, base) | selection
         put(win, y, max(0, left-offset), line[start:end], attr, max(0, offset-left))
+
+    # Search marks take precedence over syntax coloring, only on matched text.
+    for start, end in matches:
+        left = cell_width(line[:start])
+        right = left + cell_width(line[start:end])
+        if right > offset and left < offset+width:
+            attr = palette.get("search_on" if flash else "search_off", curses.A_REVERSE) | curses.A_BOLD
+            put(win, y, max(0, left-offset), line[start:end], attr, max(0, offset-left))
 
 def jump(rows, index, key):
     target = key.lower()
@@ -295,8 +309,36 @@ def run(win):
     level_mode = 0  # All priorities.
     exact_mode = False  # F3 threshold and F4 exact are mutually exclusive.
     time_mode = (0, "", "", "All")
+    follow = False
+    next_refresh = 0.0
+    query = ""
+    pattern = None
+    hits = {}
+    hit_rows = []
+    flash_until = 0.0
+    search_note = ""
 
-    def refresh(requested=None, requested_level=None, requested_exact=None, requested_time=None):
+    def index_search():
+        nonlocal hits, hit_rows
+        hits = {}
+        if pattern is not None:
+            for index, row in enumerate(rows):
+                found = [(m.start(), m.end()) for m in pattern.finditer(row.line) if m.end() > m.start()]
+                if found:
+                    hits[index] = found
+        hit_rows = sorted(hits)
+
+    def go_match(index):
+        nonlocal selected, offset, flash_until
+        selected = index
+        start = hits[index][0][0]
+        column = cell_width(rows[index].line[:start])
+        if column < offset or column >= offset + win.getmaxyx()[1]-2:
+            offset = max(0, column-8)
+        flash_until = time.monotonic()+3.0
+
+
+    def refresh(requested=None, requested_level=None, requested_exact=None, requested_time=None, quiet=False):
         nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode, exact_mode, time_mode
         mode = line_mode if requested is None else requested
         label, count, first = LINE_OPTIONS[mode]
@@ -306,9 +348,10 @@ def run(win):
             exact = False
         level_label, priority = (EXACT_LEVEL_OPTIONS if exact else LEVEL_OPTIONS)[level]
         active_time = time_mode if requested_time is None else requested_time
-        win.erase()
-        put(win, 0, 0, "Reading journal: " + label + " | " + level_label + "...")
-        win.refresh()
+        if not quiet:
+            win.erase()
+            put(win, 0, 0, "Reading journal: " + label + " | " + level_label + "...")
+            win.refresh()
         try:
             new_rows, notice = read_journal(count, first, priority, active_time[1], active_time[2])
             line_mode = mode
@@ -320,11 +363,19 @@ def run(win):
             totals = counts(rows)
             selected = 0 if first else max(0, len(rows)-1)
             top = selected
-            offset = 0
+            if not quiet:
+                offset = 0
+            index_search()
         except Exception as exc:
             notice = str(exc).replace("\n", " ")
     refresh()
     while True:
+        now = time.monotonic()
+        if follow and now >= next_refresh:
+            refresh(quiet=True)
+            next_refresh = time.monotonic()+3.0
+        flashing = now < flash_until
+        flash = flashing and int(now*2) % 2 == 0
         h, w = win.getmaxyx()
         split_status = w < 105
         status_rows = 2 if split_status else 1
@@ -340,12 +391,17 @@ def run(win):
             put(win, 0, 0, "Resize terminal (q quits)")
         else:
             fill(win, 0, palette["bar"])
-            put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()}", palette["bar"])
+            put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()} | Follow: {'ON' if follow else 'OFF'}", palette["bar"])
             put(win, 1, 0, f"System | Default | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,} | Time: {time_mode[3]}")
+            if query or search_note:
+                current_hit = bisect.bisect_left(hit_rows, selected)+1 if selected in hits else 0
+                text = search_note or f"Regex: {query} | Match {current_hit}/{len(hit_rows)} lines | n Next / N Prev / Esc Clear"
+                fill(win, 1, 0)
+                put(win, 1, 0, text, palette.get("search_off", 0))
             fill(win, 2, palette["bar"])
             put(win, 2, 0, HEADER, palette["bar"], offset)
             for y, row in enumerate(rows[top:top+page], 3):
-                paint_entry(win, y, row, palette, top+y-3 == selected, offset)
+                paint_entry(win, y, row, palette, top+y-3 == selected, offset, hits.get(top+y-3, ()), flash)
             status = f"Line {selected+1 if rows else 0:,}/{len(rows):,} | "
             if notice:
                 fill(win, 1, 0)
@@ -366,16 +422,23 @@ def run(win):
                     x += 3
             fill(win, h-1, palette["menu"])
             x = 0
-            for shortcut, label in (("F1","Help"), ("F2","Lines"), ("F3","Level"), ("F4","Filter Level"), ("F5","Refresh"), ("F6","Time"), ("F10","Quit"),
-                                    ("e/E","Error"), ("w/W","Warn"), ("i/I","Notice")):
+            for shortcut, label in (("F1","Help"), ("F2","Lines"), ("F3","Level"), ("F4","Filter Level"), ("F6","Time"), ("F7","Regex"), ("F8","Follow" if not follow else "Stop"), ("F9","Refresh"), ("F10","Quit")):
                 put(win, h-1, x, shortcut, palette["key"])
                 x += len(shortcut)
                 put(win, h-1, x, " "+label+" ", palette["menu"])
                 x += len(label)+2
         win.refresh()
+        win.timeout(250 if flashing else 500 if follow else -1)
         key = win.getch()
+        win.timeout(-1)  # Menus always wait for input.
+        if key == -1:
+            continue
         if key in (ord("q"), curses.KEY_F10):
             return
+        if key in (curses.KEY_F2, curses.KEY_F3, curses.KEY_F4, curses.KEY_F6,
+                   curses.KEY_UP, curses.KEY_DOWN, curses.KEY_PPAGE, curses.KEY_NPAGE,
+                   curses.KEY_HOME, curses.KEY_MOUSE, *map(ord, "eEwWiI")):
+            follow = False
         if key == curses.KEY_F1:
             win.erase()
             for y, line in enumerate(HELP):
@@ -401,7 +464,48 @@ def run(win):
             requested = select_time(win, palette, time_mode)
             if requested is not None and requested != time_mode:
                 refresh(requested_time=requested)
-        elif key in (curses.KEY_F5, ord("r")):
+        elif key in (curses.KEY_F7, 6):
+            follow = False
+            value = time_input(win, palette, "F7 - Regex search",
+                               "Smart case | Enter Search | Empty clears", query)
+            if value is not None:
+                if not value:
+                    query, pattern, search_note = "", None, ""
+                    index_search()
+                else:
+                    try:
+                        compiled = re.compile(value, 0 if any(c.isupper() for c in value) else re.IGNORECASE)
+                    except re.error as exc:
+                        search_note = "Invalid regex: " + str(exc)
+                    else:
+                        query, pattern, search_note = value, compiled, ""
+                        index_search()
+                        if hit_rows:
+                            go_match(hit_rows[0])
+                        else:
+                            search_note = "No matches: " + query
+        elif key in (ord("n"), ord("N")) and hit_rows:
+            follow = False
+            search_note = ""
+            if key == ord("n"):
+                pos = bisect.bisect_right(hit_rows, selected) % len(hit_rows)
+            else:
+                pos = (bisect.bisect_left(hit_rows, selected)-1) % len(hit_rows)
+            go_match(hit_rows[pos])
+        elif key == 27:
+            query, pattern, search_note = "", None, ""
+            flash_until = 0.0
+            index_search()
+        elif key == curses.KEY_F8:
+            if follow:
+                follow = False
+            elif LINE_OPTIONS[line_mode][2] or LINE_OPTIONS[line_mode][1] is None or time_mode[2]:
+                search_note = "Follow requires Last N and no fixed end time"
+            else:
+                follow = True
+                search_note = ""
+                next_refresh = 0.0
+        elif key in (curses.KEY_F9, ord("r")):
             refresh()
         elif key == curses.KEY_MOUSE:
             try:
