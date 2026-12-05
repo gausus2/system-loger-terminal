@@ -70,5 +70,7 @@ def init():
     for i, (shade, fg, fallback_bg) in enumerate(shades):
         result["search"+str(i)] = pair(fg, nearest(shade, fallback_bg),
                                        curses.A_REVERSE if i >= 2 else curses.A_NORMAL)
-    result["search_off"] = result["search2"]
+    # After the pulse, retain only white text on the normal background.
+    result["search4"] = pair(7, bg, curses.A_NORMAL)
+    result["search_off"] = result["search4"]
     return result

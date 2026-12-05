@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.12** — grayscale search pulse.
+Version **0.1.13** — white text after search pulse.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,10 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.13
+
+- After the three-second grayscale pulse, matched text remains white and bold without a gray background. The selected row retains its normal selection highlight.
 
 ## 0.1.12
 

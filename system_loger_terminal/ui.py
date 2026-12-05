@@ -107,7 +107,7 @@ def cell_width(text):
                2 if unicodedata.east_asian_width(c) in ("W", "F") else 1
                for c in text)
 
-def paint_entry(win, y, row, palette, selected, offset, matches=(), flash=2):
+def paint_entry(win, y, row, palette, selected, offset, matches=(), flash=4):
     line = row.line
     selection = palette.get("selected", curses.A_REVERSE) if selected else 0
     base = palette.get(row.priority, 0)
@@ -139,7 +139,9 @@ def paint_entry(win, y, row, palette, selected, offset, matches=(), flash=2):
         left = cell_width(line[:start])
         right = left + cell_width(line[start:end])
         if right > offset and left < offset+width:
-            attr = palette.get("search"+str(flash), curses.A_REVERSE if flash >= 2 else curses.A_NORMAL) | curses.A_BOLD
+            attr = palette.get("search"+str(flash), curses.A_NORMAL if flash == 4 else curses.A_REVERSE if flash >= 2 else curses.A_NORMAL) | curses.A_BOLD
+            if flash == 4 and selected:
+                attr |= selection
             put(win, y, max(0, left-offset), line[start:end], attr, max(0, offset-left))
 
 def jump(rows, index, key):
@@ -379,7 +381,7 @@ def run(win):
             refresh(quiet=True)
             next_refresh = time.monotonic()+3.0
         flashing = now < flash_until
-        flash = (0, 1, 2, 3, 2, 1)[min(5, int(max(0.0, now-(flash_until-3.0))*4) % 6)] if flashing else 2
+        flash = (0, 1, 2, 3, 2, 1)[min(5, int(max(0.0, now-(flash_until-3.0))*4) % 6)] if flashing else 4
         h, w = win.getmaxyx()
         split_status = w < 105
         status_rows = 2 if split_status else 1
