@@ -88,7 +88,14 @@ def paint_entry(win, y, row, palette, selected, offset):
     base = palette.get(row.priority, 0)
     if selected:
         fill(win, y, selection)
-    put(win, y, 0, line, base | selection, offset)
+    # Urgent levels keep their distinct color; background marks only the level column.
+    if row.priority < 3:
+        put(win, y, 0, line, palette.get("zero"+str(row.priority), base) | selection, offset)
+        left = 21
+        if left+6 > offset:
+            put(win, y, max(0, left-offset), line[left:left+6], base | (curses.A_UNDERLINE if selected else 0), max(0, offset-left))
+    else:
+        put(win, y, 0, line, base | selection, offset)
     # Keep the authoritative severity column distinct from text hints.
     # Highlight only visible spans; cache recent rows to avoid repeated regex work.
     width = win.getmaxyx()[1]-1
@@ -125,6 +132,9 @@ def choice_menu(win, current, palette, options, title, cancel_key, hint):
             attr = palette["selected"] if index == choice else 0
             if index == choice:
                 fill(win, y, attr)
+            if cancel_key == curses.KEY_F3 and index > 0:
+                level_attr = palette.get(index-1, 0)
+                attr = level_attr | (curses.A_UNDERLINE if index == choice else 0)
             put(win, y, 2, ("* " if index == current else "  ") + options[index][0], attr)
         put(win, h-2, 0, hint, palette.get("warning", 0))
         put(win, h-1, 0, "Enter Select | Esc Cancel", palette["menu"])
@@ -226,7 +236,8 @@ def run(win):
                     status_y += 1
                     x = 0
                 value = f"{label}: {totals[p]:,}"
-                put(win, status_y, x, value, palette.get(p, 0) | curses.A_BOLD)
+                attr = palette.get("zero"+str(p), palette.get(p, 0)) if totals[p] == 0 else palette.get(p, 0)
+                put(win, status_y, x, value, attr | curses.A_BOLD)
                 x += len(value)
                 if p < 5 and not (split_status and p == 2):
                     put(win, status_y, x, " | ")

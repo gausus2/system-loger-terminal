@@ -6,6 +6,9 @@ def init():
     result = {"bar": curses.A_REVERSE, "key": curses.A_BOLD,
               "menu": curses.A_REVERSE, "selected": curses.A_REVERSE}
     if not curses.has_colors():
+        for p in range(3):
+            result[p] = curses.A_BOLD | (curses.A_REVERSE if p < 2 else 0)
+            result["zero"+str(p)] = curses.A_BOLD
         return result
     curses.start_color()
     try:
@@ -45,8 +48,14 @@ def init():
         result[name] = pair(nearest(dark, basic[name]))
     for i, (dark, light) in enumerate(IDENTIFIERS):
         result["id"+str(i)] = pair(nearest(dark, (3,4,2,5,6,7)[i]))
-    for p in range(4):
-        result[p] = result["error"] | curses.A_BOLD
+    # Distinct urgent priorities; zero counters use foreground only.
+    result["zero0"] = result["error"] | curses.A_BOLD
+    result["zero1"] = pair(nearest("#d060d0", 5)) | curses.A_BOLD
+    result["zero2"] = pair(nearest("#ff69da", 5)) | curses.A_BOLD
+    result[0] = pair(7, nearest("#a00020", 1), curses.A_REVERSE) | curses.A_BOLD
+    result[1] = pair(7, nearest("#802080", 5), curses.A_REVERSE) | curses.A_BOLD
+    result[2] = result["zero2"]
+    result[3] = result["error"] | curses.A_BOLD
     result[4] = result["warning"]
     result[5] = pair(nearest("#81c7ce", 6))
     result[6] = curses.A_NORMAL

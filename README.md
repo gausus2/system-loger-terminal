@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.06** — separate severity counters.
+Version **0.1.07** — distinct urgent severity colors.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,12 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.07
+
+- EMERG: white on dark red; ALERT: white on purple; CRIT: bright pink/purple text.
+- Urgent level badges in journal rows, colored F3 menu, and matching status counters. Zero urgent counters use foreground only; nonzero EMERG/ALERT counters use background emphasis.
+- Existing syntax colors, filters and counting semantics unchanged. Basic ANSI fallback supported.
 
 ## 0.1.06
 
