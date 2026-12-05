@@ -47,7 +47,9 @@ HELP = [
     "e / E: next / previous error (EMERG through ERROR)",
     "w / W: next / previous warning",
     "i / I: next / previous notice",
-    "Mouse wheel: scroll     Left click: select line",
+    "Mouse wheel: scroll | Left click: mark/unmark line",
+    "Mouse: click function buttons | Shift+drag: terminal text selection",
+    "m: toggle mouse capture (off allows normal terminal selection)",
     "F2: choose First / Last / All entries",
     "F3: priority threshold; INFO/DEBUG exact only",
     "F4: filter one exact level (All clears level filter)",
@@ -310,11 +312,13 @@ def run(win):
         pass
     win.keypad(True)
     palette = colors.init()
+    mouse_enabled = True
     try:
-        curses.mousemask(curses.ALL_MOUSE_EVENTS)
+        available, _ = curses.mousemask(curses.ALL_MOUSE_EVENTS)
+        mouse_enabled = bool(available)
         curses.mouseinterval(0)
     except curses.error:
-        pass
+        mouse_enabled = False
     rows, selected, top, offset = [], 0, 0, 0
     notice = ""
     totals = (0,) * 6
@@ -414,11 +418,12 @@ def run(win):
         elif selected >= top + page:
             top = selected-page+1
         win.erase()
+        button_regions = []
         if h < 7 + int(split_status) + search_rows or w < 25:
             put(win, 0, 0, "Resize terminal (q quits)")
         else:
             fill(win, 0, palette["bar"])
-            put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()} | Follow: {'ON' if follow else 'OFF'}", palette["bar"])
+            put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()} | Follow: {'ON' if follow else 'OFF'} | Mouse: {'ON' if mouse_enabled else 'OFF'}", palette["bar"])
             put(win, 1, 0, f"System | Default | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,} | Time: {time_mode[3]}")
             fill(win, 2, palette["bar"])
             put(win, 2, 0, HEADER, palette["bar"], offset)
@@ -447,10 +452,12 @@ def run(win):
             fill(win, footer_y, palette["menu"])
             x = 0
             for shortcut, label in (("F1","Help"), ("F2","Lines"), ("F3","Level"), ("F4","Filter Level"), ("F5","Copy"), ("F6","Time"), ("F7","Regex"), ("F8","Follow" if not follow else "Stop"), ("F9","Refresh"), ("F10","Quit")):
+                start_x = x
                 put(win, footer_y, x, shortcut, palette["key"])
                 x += len(shortcut)
                 put(win, footer_y, x, " "+label+" ", palette["menu"])
                 x += len(label)+2
+                button_regions.append((start_x, min(x, w-1), getattr(curses, "KEY_"+shortcut)))
             if search_rows:
                 y = h-1
                 if editing:
@@ -482,6 +489,34 @@ def run(win):
         win.timeout(-1)  # Menus always wait for input.
         if key == -1:
             continue
+        if key == curses.KEY_MOUSE:
+            try:
+                _, mx, my, _, buttons = curses.getmouse()
+            except curses.error:
+                continue
+            left = buttons & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED)
+            if left and my == footer_y:
+                key = next((k for lo, hi, k in button_regions if lo <= mx < hi), -1)
+                if key == -1:
+                    continue
+            elif not editing:
+                follow = False
+                range_anchor = None
+                range_base.clear()
+                if buttons & getattr(curses, "BUTTON4_PRESSED", 0):
+                    selected -= 3
+                elif buttons & getattr(curses, "BUTTON5_PRESSED", 0):
+                    selected += 3
+                elif left and 3 <= my < footer_y-status_rows and top+my-3 < len(rows):
+                    selected = top+my-3
+                    if selected in marked:
+                        marked.remove(selected)
+                    else:
+                        marked.add(selected)
+                    copy_note = ""
+                continue
+            else:
+                continue
         if editing:
             if key in (27, curses.KEY_F7):
                 editing = False
@@ -501,6 +536,9 @@ def run(win):
                     go_match(hit_rows[0])
             elif key == curses.KEY_F10:
                 return
+            elif key in (curses.KEY_F1, curses.KEY_F2, curses.KEY_F3, curses.KEY_F4, curses.KEY_F5, curses.KEY_F6, curses.KEY_F8, curses.KEY_F9):
+                editing = False
+                curses.ungetch(key)
             elif key == curses.KEY_LEFT:
                 cursor = max(0, cursor-1)
             elif key == curses.KEY_RIGHT:
@@ -547,6 +585,14 @@ def run(win):
             continue
         range_anchor = None
         range_base.clear()
+        if key == ord("m"):
+            try:
+                available, _ = curses.mousemask(0 if mouse_enabled else curses.ALL_MOUSE_EVENTS)
+                mouse_enabled = bool(available)
+            except curses.error:
+                mouse_enabled = False
+            copy_note = "Mouse ON | Shift+drag for terminal text" if mouse_enabled else "Mouse OFF | normal terminal selection | m enables mouse"
+            continue
         if key == ord(" "):
             follow = False
             copy_note = ""
@@ -625,18 +671,6 @@ def run(win):
                 next_refresh = 0.0
         elif key in (curses.KEY_F9, ord("r")):
             refresh()
-        elif key == curses.KEY_MOUSE:
-            try:
-                _, mx, my, _, buttons = curses.getmouse()
-                if buttons & getattr(curses, "BUTTON4_PRESSED", 0):
-                    selected -= 3
-                elif buttons & getattr(curses, "BUTTON5_PRESSED", 0):
-                    selected += 3
-                elif buttons & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED):
-                    if h >= 7 and 3 <= my < footer_y-status_rows and top+my-3 < len(rows):
-                        selected = top+my-3
-            except curses.error:
-                pass
         elif key == curses.KEY_UP:
             selected -= 1
         elif key == curses.KEY_DOWN:

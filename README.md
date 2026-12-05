@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.14** — multiline selection and clipboard.
+Version **0.1.15** — mouse selection and clickable function bar.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,13 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.15
+
+- Left-click journal rows to toggle marks; multiple non-contiguous rows can be marked. Mouse wheel scrolls as before. F5 copies full marked lines.
+- Click the function-key bar to invoke the corresponding keyboard action. Mouse hit regions follow the rendered labels and footer position.
+- Shift+drag normally bypasses mouse capture for terminal-native text selection (terminal dependent). Press m to toggle capture off/on for ordinary terminal selection; clickable buttons are disabled while capture is off.
+- Interactive terminal testing pending.
 
 ## 0.1.14
 
