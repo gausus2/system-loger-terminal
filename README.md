@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.10** — regex search and follow.
+Version **0.1.11** — inline regex search.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,12 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.11
+
+- F7 / Ctrl+F opens an inline editable regex field below the function-key bar; journal and active filters remain visible.
+- Enter applies the search, Escape cancels editing, Ctrl+U clears the draft. Existing search remains active on cancel. After applying, n/N and Esc work as before.
+- Search status and match count stay on the bottom row while a search is active. The row disappears when cleared. No new dependencies.
 
 ## 0.1.10
 

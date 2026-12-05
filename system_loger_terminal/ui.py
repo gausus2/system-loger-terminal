@@ -50,7 +50,7 @@ HELP = [
     "F2: choose First / Last / All entries",
     "F3: priority threshold; INFO/DEBUG exact only",
     "F4: filter one exact level (All clears level filter)",
-    "F7 / Ctrl+F: regex search in loaded journal (smart case)",
+    "F7 / Ctrl+F: inline regex search (smart case)",
     "n / N: next / previous match (wrap around)",
     "Esc: clear search highlighting",
     "F8: toggle Follow (refresh every 3 seconds)",
@@ -317,6 +317,10 @@ def run(win):
     hit_rows = []
     flash_until = 0.0
     search_note = ""
+    editing = False
+    draft = ""
+    cursor = 0
+    search_error = ""
 
     def index_search():
         nonlocal hits, hit_rows
@@ -379,7 +383,9 @@ def run(win):
         h, w = win.getmaxyx()
         split_status = w < 105
         status_rows = 2 if split_status else 1
-        page = max(1, h-4-status_rows)
+        search_rows = int(editing or bool(query) or bool(search_note))
+        footer_y = h-1-search_rows
+        page = max(1, footer_y-3-status_rows)
         selected = max(0, min(selected, len(rows)-1))
         top = max(0, min(top, max(0, len(rows)-page)))
         if selected < top:
@@ -387,17 +393,12 @@ def run(win):
         elif selected >= top + page:
             top = selected-page+1
         win.erase()
-        if h < 7 + int(split_status) or w < 25:
+        if h < 7 + int(split_status) + search_rows or w < 25:
             put(win, 0, 0, "Resize terminal (q quits)")
         else:
             fill(win, 0, palette["bar"])
             put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()} | Follow: {'ON' if follow else 'OFF'}", palette["bar"])
             put(win, 1, 0, f"System | Default | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,} | Time: {time_mode[3]}")
-            if query or search_note:
-                current_hit = bisect.bisect_left(hit_rows, selected)+1 if selected in hits else 0
-                text = search_note or f"Regex: {query} | Match {current_hit}/{len(hit_rows)} lines | n Next / N Prev / Esc Clear"
-                fill(win, 1, 0)
-                put(win, 1, 0, text, palette.get("search_off", 0))
             fill(win, 2, palette["bar"])
             put(win, 2, 0, HEADER, palette["bar"], offset)
             for y, row in enumerate(rows[top:top+page], 3):
@@ -406,7 +407,7 @@ def run(win):
             if notice:
                 fill(win, 1, 0)
                 put(win, 1, 0, notice, curses.A_BOLD)
-            status_y = h-1-status_rows
+            status_y = footer_y-status_rows
             put(win, status_y, 0, status, curses.A_BOLD)
             x = len(status)
             for p, label in enumerate(("EMERG", "ALERT", "CRIT", "ERROR", "WARN", "NOTICE")):
@@ -420,18 +421,85 @@ def run(win):
                 if p < 5 and not (split_status and p == 2):
                     put(win, status_y, x, " | ")
                     x += 3
-            fill(win, h-1, palette["menu"])
+            fill(win, footer_y, palette["menu"])
             x = 0
             for shortcut, label in (("F1","Help"), ("F2","Lines"), ("F3","Level"), ("F4","Filter Level"), ("F6","Time"), ("F7","Regex"), ("F8","Follow" if not follow else "Stop"), ("F9","Refresh"), ("F10","Quit")):
-                put(win, h-1, x, shortcut, palette["key"])
+                put(win, footer_y, x, shortcut, palette["key"])
                 x += len(shortcut)
-                put(win, h-1, x, " "+label+" ", palette["menu"])
+                put(win, footer_y, x, " "+label+" ", palette["menu"])
                 x += len(label)+2
+            if search_rows:
+                y = h-1
+                if editing:
+                    prefix = "Regex: "
+                    # Preserve space for the cursor even when the query is long.
+                    available = max(1, w-len(prefix)-2)
+                    start = max(0, cursor-available)
+                    put(win, y, 0, prefix, curses.A_BOLD)
+                    shown = draft[start:start+available]
+                    put(win, y, len(prefix), shown, curses.A_REVERSE)
+                    hint_x = len(prefix)+len(shown)+2
+                    put(win, y, hint_x, search_error or "Enter Search | Esc Cancel | Ctrl+U Clear",
+                        palette.get("error", 0) if search_error else 0)
+                    try:
+                        win.move(y, min(w-2, len(prefix)+cursor-start))
+                    except curses.error:
+                        pass
+                else:
+                    current_hit = bisect.bisect_left(hit_rows, selected)+1 if selected in hits else 0
+                    text = search_note or f"Regex: {query} | Match {current_hit}/{len(hit_rows)} | n Next | N Prev | Esc Clear"
+                    put(win, y, 0, text, palette.get("search_off", 0))
+        try:
+            curses.curs_set(1 if editing else 0)
+        except curses.error:
+            pass
         win.refresh()
         win.timeout(250 if flashing else 500 if follow else -1)
         key = win.getch()
         win.timeout(-1)  # Menus always wait for input.
         if key == -1:
+            continue
+        if editing:
+            if key in (27, curses.KEY_F7):
+                editing = False
+                search_error = ""
+            elif key in (10, 13, curses.KEY_ENTER):
+                value = draft.strip()
+                try:
+                    compiled = re.compile(value, 0 if any(c.isupper() for c in value) else re.IGNORECASE) if value else None
+                except re.error as exc:
+                    search_error = "Invalid regex: " + str(exc)
+                    continue
+                query, pattern, search_note = value, compiled, ""
+                editing = False
+                flash_until = 0.0
+                index_search()
+                if hit_rows:
+                    go_match(hit_rows[0])
+            elif key == curses.KEY_F10:
+                return
+            elif key == curses.KEY_LEFT:
+                cursor = max(0, cursor-1)
+            elif key == curses.KEY_RIGHT:
+                cursor = min(len(draft), cursor+1)
+            elif key == curses.KEY_HOME:
+                cursor = 0
+            elif key == curses.KEY_END:
+                cursor = len(draft)
+            elif key in (8, 127, curses.KEY_BACKSPACE):
+                if cursor:
+                    draft = draft[:cursor-1] + draft[cursor:]
+                    cursor -= 1
+                search_error = ""
+            elif key == curses.KEY_DC:
+                draft = draft[:cursor] + draft[cursor+1:]
+                search_error = ""
+            elif key == 21:
+                draft, cursor, search_error = "", 0, ""
+            elif 32 <= key <= 126 and len(draft) < 160:
+                draft = draft[:cursor] + chr(key) + draft[cursor:]
+                cursor += 1
+                search_error = ""
             continue
         if key in (ord("q"), curses.KEY_F10):
             return
@@ -466,24 +534,8 @@ def run(win):
                 refresh(requested_time=requested)
         elif key in (curses.KEY_F7, 6):
             follow = False
-            value = time_input(win, palette, "F7 - Regex search",
-                               "Smart case | Enter Search | Empty clears", query)
-            if value is not None:
-                if not value:
-                    query, pattern, search_note = "", None, ""
-                    index_search()
-                else:
-                    try:
-                        compiled = re.compile(value, 0 if any(c.isupper() for c in value) else re.IGNORECASE)
-                    except re.error as exc:
-                        search_note = "Invalid regex: " + str(exc)
-                    else:
-                        query, pattern, search_note = value, compiled, ""
-                        index_search()
-                        if hit_rows:
-                            go_match(hit_rows[0])
-                        else:
-                            search_note = "No matches: " + query
+            editing, draft, cursor = True, query, len(query)
+            search_error = ""
         elif key in (ord("n"), ord("N")) and hit_rows:
             follow = False
             search_note = ""
@@ -515,7 +567,7 @@ def run(win):
                 elif buttons & getattr(curses, "BUTTON5_PRESSED", 0):
                     selected += 3
                 elif buttons & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED):
-                    if h >= 7 and 3 <= my < h-1-status_rows and top+my-3 < len(rows):
+                    if h >= 7 and 3 <= my < footer_y-status_rows and top+my-3 < len(rows):
                         selected = top+my-3
             except curses.error:
                 pass
