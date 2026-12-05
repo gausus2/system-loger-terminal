@@ -1,12 +1,13 @@
 """Read-only journal backend, independent of curses."""
 import datetime
 import json
+import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from .Remote import stream
 from .WarpJournal import effective_priority, message_text
-from .JournalUnitTypes import display_sender
+from .JournalUnitTypes import display_sender, manager_unit_label, unit_type, COMMON_TYPES
 
 LEVELS = ("EMERG", "ALERT", "CRIT", "ERROR", "WARN", "NOTICE", "INFO", "DEBUG")
 
@@ -20,6 +21,7 @@ class Entry:
     priority: int
     sender: str
     message: str
+    unit: str = None
 
     @property
     def line(self):
@@ -27,8 +29,12 @@ class Entry:
 
 def parse_entry(item):
     stamp = datetime.datetime.fromtimestamp(int(item["__REALTIME_TIMESTAMP"])/1e6).strftime("%Y-%m-%d %H:%M:%S")
+    # Match the GUI's metadata-based unit selection; never guess from MESSAGE.
+    unit = manager_unit_label(item) or item.get("_SYSTEMD_UNIT")
+    if unit_type(unit) not in COMMON_TYPES or not re.fullmatch(r"[A-Za-z0-9_:@.\-]+", unit or "") or unit.startswith("-"):
+        unit = None
     return Entry(stamp, effective_priority(item), clean(display_sender(item)),
-                 clean(message_text(item.get("MESSAGE", "")).replace("\n", " ⏎ ")))
+                 clean(message_text(item.get("MESSAGE", "")).replace("\n", " ⏎ ")), unit)
 
 def read_journal(count=1000, first=False, priority=None, since='', until=''):
     cmd = ["journalctl", "--system", "--no-pager", "--output=json"]

@@ -6,7 +6,7 @@ import time
 import bisect
 import socket
 import unicodedata
-from . import __version__, colors, status_view
+from . import __version__, colors, status_view, unit_view
 from .journal import read_journal, counts
 from .clipboard import copy_lines
 from .LnavColors import spans
@@ -62,6 +62,7 @@ HELP = [
     "F8: toggle Follow (refresh every 3 seconds)",
     "F9 or r: refresh",
     "F6: Since / Between time selection",
+    "Enter: Unit Info for current journal line",
     "F1: Menu (Help / System Status)",
     "F10 or q: quit",
     "Press any key to return",
@@ -587,6 +588,13 @@ def run(win):
             continue
         range_anchor = None
         range_base.clear()
+        if key in (10, 13, curses.KEY_ENTER):
+            follow = False
+            if rows and rows[selected].unit:
+                unit_view.show(win, palette, put, fill, syntax, cell_width, rows[selected].unit)
+            else:
+                copy_note = "No systemd unit associated with this journal entry"
+            continue
         if key == ord("m"):
             try:
                 available, _ = curses.mousemask(0 if mouse_enabled else curses.ALL_MOUSE_EVENTS)

@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.17** — main menu and System Status.
+Version **0.1.18** — Unit Info on Enter.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,13 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.18
+
+- Enter on a journal line opens Unit Info using the unit recorded in journal metadata, matching GUI stable-0.1.33. PID 1 manager messages use the referenced UNIT where available.
+- Unit Info shows read-only `systemctl --no-pager --full status -- UNIT`. F2 switches between status and all retained unit journal entries; F5 copies all, F9 reloads, Esc returns to the unchanged main journal (Follow pauses).
+- Scroll vertically and horizontally; existing syntax colors are reused. Entries without an associated supported systemd unit show a message instead of guessing from log text.
+- No service editing, restart or other write actions. Unit journal loading has a 120-second timeout and may consume memory for large journals.
 
 ## 0.1.17
 
