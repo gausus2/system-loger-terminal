@@ -4,6 +4,8 @@ import socket
 import unicodedata
 from . import __version__, colors
 from .journal import read_journal, counts
+from .LnavColors import spans
+from functools import lru_cache
 
 HEADER = "Date / Time          Level   Unit / Process: Message"
 HELP = [
@@ -12,6 +14,7 @@ HELP = [
     "e / E: next / previous error (EMERG through ERROR)",
     "w / W: next / previous warning",
     "i / I: next / previous notice",
+    "Mouse wheel: scroll     Left click: select line",
     "F5 or r: reload last 1000 entries",
     "F10 or q: quit",
     "Press any key to return",
@@ -47,6 +50,43 @@ def put(win, y, x, text, attr=0, offset=0):
     except curses.error:
         pass
 
+def fill(win, y, attr):
+    """Paint an entire row, even beyond the end of the message."""
+    h, w = win.getmaxyx()
+    try:
+        win.hline(y, 0, " ", w, attr)
+    except curses.error:
+        pass
+
+@lru_cache(maxsize=256)
+def syntax(line):
+    return spans(line)
+
+def cell_width(text):
+    return sum(0 if unicodedata.combining(c) else
+               2 if unicodedata.east_asian_width(c) in ("W", "F") else 1
+               for c in text)
+
+def paint_entry(win, y, row, palette, selected, offset):
+    line = row.line
+    selection = palette.get("selected", curses.A_REVERSE) if selected else 0
+    base = palette.get(row.priority, 0)
+    if selected:
+        fill(win, y, selection)
+    put(win, y, 0, line, base | selection, offset)
+    # Keep the authoritative severity column distinct from text hints.
+    # Highlight only visible spans; cache recent rows to avoid repeated regex work.
+    width = win.getmaxyx()[1]-1
+    for start, end, tag in syntax(line):
+        if start < 27 and end > 21:
+            continue
+        left = cell_width(line[:start])
+        right = left + cell_width(line[start:end])
+        if right <= offset or left >= offset+width:
+            continue
+        attr = palette.get(tag, base) | selection
+        put(win, y, max(0, left-offset), line[start:end], attr, max(0, offset-left))
+
 def jump(rows, index, key):
     target = key.lower()
     step = 1 if key.islower() else -1
@@ -63,6 +103,11 @@ def run(win):
         pass
     win.keypad(True)
     palette = colors.init()
+    try:
+        curses.mousemask(curses.ALL_MOUSE_EVENTS)
+        curses.mouseinterval(0)
+    except curses.error:
+        pass
     rows, selected, top, offset = [], 0, 0, 0
     notice = ""
     errors = warnings = 0
@@ -74,6 +119,7 @@ def run(win):
         win.refresh()
         try:
             new_rows, notice = read_journal()
+            syntax.cache_clear()
             rows = new_rows
             errors, warnings = counts(rows)
             selected = max(0, len(rows)-1)
@@ -94,17 +140,30 @@ def run(win):
         if h < 7 or w < 25:
             put(win, 0, 0, "Resize terminal (q quits)")
         else:
-            put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()}", curses.A_BOLD)
+            fill(win, 0, palette["bar"])
+            put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()}", palette["bar"])
             put(win, 1, 0, f"System | Default | Last 1000 | Entries: {len(rows):,}")
-            put(win, 2, 0, HEADER, curses.A_REVERSE, offset)
+            fill(win, 2, palette["bar"])
+            put(win, 2, 0, HEADER, palette["bar"], offset)
             for y, row in enumerate(rows[top:top+page], 3):
-                attr = palette.get(row.priority, 0)
-                if top+y-3 == selected:
-                    attr |= curses.A_REVERSE
-                put(win, y, 0, row.line, attr, offset)
-            status = f"Line {selected+1 if rows else 0:,}/{len(rows):,} | Errors: {errors:,} | Warnings: {warnings:,}"
-            put(win, h-2, 0, notice or status, curses.A_BOLD)
-            put(win, h-1, 0, "F1 Help  F5 Refresh  F10 Quit  e/E Error  w/W Warn  i/I Notice", curses.A_REVERSE)
+                paint_entry(win, y, row, palette, top+y-3 == selected, offset)
+            status = f"Line {selected+1 if rows else 0:,}/{len(rows):,} | "
+            if notice:
+                put(win, h-2, 0, notice, curses.A_BOLD)
+            else:
+                put(win, h-2, 0, status, curses.A_BOLD)
+                err = f"Errors: {errors:,}"
+                put(win, h-2, len(status), err, palette.get("error", 0) | curses.A_BOLD)
+                put(win, h-2, len(status)+len(err), " | ")
+                put(win, h-2, len(status)+len(err)+3, f"Warnings: {warnings:,}", palette.get("warning", 0) | curses.A_BOLD)
+            fill(win, h-1, palette["menu"])
+            x = 0
+            for shortcut, label in (("F1","Help"), ("F5","Refresh"), ("F10","Quit"),
+                                    ("e/E","Error"), ("w/W","Warn"), ("i/I","Notice")):
+                put(win, h-1, x, shortcut, palette["key"])
+                x += len(shortcut)
+                put(win, h-1, x, " "+label+" ", palette["menu"])
+                x += len(label)+2
         win.refresh()
         key = win.getch()
         if key in (ord("q"), curses.KEY_F10):
@@ -117,6 +176,18 @@ def run(win):
             win.getch()
         elif key in (curses.KEY_F5, ord("r")):
             refresh()
+        elif key == curses.KEY_MOUSE:
+            try:
+                _, mx, my, _, buttons = curses.getmouse()
+                if buttons & getattr(curses, "BUTTON4_PRESSED", 0):
+                    selected -= 3
+                elif buttons & getattr(curses, "BUTTON5_PRESSED", 0):
+                    selected += 3
+                elif buttons & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED):
+                    if h >= 7 and 3 <= my < h-2 and top+my-3 < len(rows):
+                        selected = top+my-3
+            except curses.error:
+                pass
         elif key == curses.KEY_UP:
             selected -= 1
         elif key == curses.KEY_DOWN:

@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.01** — initial development version.
+Version **0.1.02** — terminal colors and mouse support.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,15 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.02
+
+- Reuse the GUI's LogHighlight and LnavColors syntax rules: severity words, paths, IP addresses, numbers, PIDs, timestamps and sender colors.
+- Approximate the original dark GUI palette with xterm 256 colors; fall back to ANSI colors.
+- Full-width header, selected row and htop-style footer.
+- Red error and yellow warning counters; counts still reflect effective journal priority, not keyword matches.
+- Mouse wheel scrolls three entries; left click selects an entry when supported by the terminal.
+- Syntax cache limited to 256 recently rendered lines. Shift-mouse selection may be available in the terminal emulator for copying.
 
 ## 0.1.01
 
@@ -38,6 +47,6 @@ Refresh reads the latest 1000 entries again and moves to the end. Counts refer o
 
 ## Attribution and license
 
-GPL-3.0. Reuses WarpJournal.py, JournalUnitTypes.py and Remote.py from [System Loger stable-0.1.33](https://github.com/gausus2/system-loger/tree/stable-0.1.33), including its upstream attribution to gausus2/system-monitoring-center. The GUI repository is independent and unchanged.
+GPL-3.0. Reuses WarpJournal.py, JournalUnitTypes.py, Remote.py, LogHighlight.py and LnavColors.py from [System Loger stable-0.1.33](https://github.com/gausus2/system-loger/tree/stable-0.1.33), including its upstream attribution to gausus2/system-monitoring-center. The GUI repository is independent and unchanged.
 
 Initial development build: interactive terminal testing on Ubuntu and DietPi pending.

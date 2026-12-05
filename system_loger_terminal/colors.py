@@ -1,26 +1,58 @@
-"""Terminal priority colors; preserve the user's terminal background."""
+"""Map the GUI lnav palette to 256-color or basic ANSI terminals."""
 import curses
+from .LnavColors import PALETTE, IDENTIFIERS
 
 def init():
+    result = {"bar": curses.A_REVERSE, "key": curses.A_BOLD,
+              "menu": curses.A_REVERSE, "selected": curses.A_REVERSE}
     if not curses.has_colors():
-        return {}
+        return result
     curses.start_color()
     try:
         curses.use_default_colors()
         bg = -1
     except curses.error:
         bg = curses.COLOR_BLACK
-    result = {}
-    for priority, color in enumerate((curses.COLOR_RED, curses.COLOR_RED, curses.COLOR_RED,
-                                      curses.COLOR_RED, curses.COLOR_YELLOW, curses.COLOR_CYAN,
-                                      curses.COLOR_WHITE, curses.COLOR_WHITE)):
-        if priority + 1 < curses.COLOR_PAIRS:
-            try:
-                curses.init_pair(priority + 1, color, bg)
-                result[priority] = curses.color_pair(priority + 1)
-            except curses.error:
-                pass
-    # INFO and DEBUG use the terminal's ordinary foreground.
+    next_pair = 1
+    def pair(fg, background=bg, fallback=0):
+        nonlocal next_pair
+        if next_pair >= curses.COLOR_PAIRS:
+            return fallback
+        try:
+            curses.init_pair(next_pair, fg, background)
+            attr = curses.color_pair(next_pair)
+            next_pair += 1
+            return attr
+        except curses.error:
+            return fallback
+
+    # Closest xterm cube/grayscale color to the original GUI RGB.
+    def nearest(hex_color, fallback):
+        if curses.COLORS < 256:
+            return fallback
+        rgb = tuple(int(hex_color[i:i+2], 16) for i in (1, 3, 5))
+        steps = (0, 95, 135, 175, 215, 255)
+        candidates = [(16+36*r+6*g+b, (steps[r],steps[g],steps[b]))
+                      for r in range(6) for g in range(6) for b in range(6)]
+        candidates += [(232+i, (8+10*i,)*3) for i in range(24)]
+        return min(candidates, key=lambda p: sum((a-b)**2 for a,b in zip(rgb,p[1])))[0]
+
+    basic = {"timestamp": 7, "error": 1, "warning": 3, "success": 2,
+             "ip": 6, "hex": 5, "path": 2, "quoted": 2, "key": 6,
+             "number": 4, "pid": 5, "sql": 5, "xml": 3}
+    # ANSI order is black, red, green, yellow, blue, magenta, cyan, white.
+    for name, (dark, light) in PALETTE.items():
+        result[name] = pair(nearest(dark, basic[name]))
+    for i, (dark, light) in enumerate(IDENTIFIERS):
+        result["id"+str(i)] = pair(nearest(dark, (3,4,2,5,6,7)[i]))
+    for p in range(4):
+        result[p] = result["error"] | curses.A_BOLD
+    result[4] = result["warning"]
+    result[5] = pair(nearest("#81c7ce", 6))
     result[6] = curses.A_NORMAL
     result[7] = curses.A_DIM
+    result["bar"] = pair(7, 4, curses.A_REVERSE) | curses.A_BOLD
+    result["key"] = pair(7, 4, curses.A_REVERSE) | curses.A_BOLD
+    result["menu"] = pair(0, 6, curses.A_REVERSE)
+    result["selected"] = curses.A_REVERSE
     return result
