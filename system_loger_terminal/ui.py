@@ -47,9 +47,10 @@ HELP = [
     "e / E: next / previous error (EMERG through ERROR)",
     "w / W: next / previous warning",
     "i / I: next / previous notice",
-    "Mouse wheel: scroll | Left click: mark/unmark line",
+    "Mouse default: native terminal text selection and copy",
+    "Mouse ON: wheel scroll | Left click: mark/unmark line",
     "Mouse: click function buttons | Shift+drag: terminal text selection",
-    "m: toggle mouse capture (off allows normal terminal selection)",
+    "m: toggle application mouse capture (default OFF)",
     "F2: choose First / Last / All entries",
     "F3: priority threshold; INFO/DEBUG exact only",
     "F4: filter one exact level (All clears level filter)",
@@ -312,13 +313,13 @@ def run(win):
         pass
     win.keypad(True)
     palette = colors.init()
-    mouse_enabled = True
+    # Native terminal text selection is the default, not application capture.
+    mouse_enabled = False
     try:
-        available, _ = curses.mousemask(curses.ALL_MOUSE_EVENTS)
-        mouse_enabled = bool(available)
+        curses.mousemask(0)
         curses.mouseinterval(0)
     except curses.error:
-        mouse_enabled = False
+        pass
     rows, selected, top, offset = [], 0, 0, 0
     notice = ""
     totals = (0,) * 6

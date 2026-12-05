@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.15** — mouse selection and clickable function bar.
+Version **0.1.16** — native terminal text selection by default.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,12 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.16
+
+- Mouse capture defaults to OFF so the terminal emulator handles free text selection, individual words and multiple visible lines without Shift.
+- Space, Shift+Up/Down and F5 Copy remain available for complete journal records, including off-screen text.
+- Press m to enable application mouse capture for clickable function buttons, row marks and scrolling; press m again to restore native selection. These two mouse modes are mutually exclusive by design.
 
 ## 0.1.15
 
