@@ -14,6 +14,12 @@ LINE_OPTIONS = (
     ("All", None, False),
 )
 
+LEVEL_OPTIONS = (
+    ("All", None), ("EMERG", "emerg"), ("ALERT", "alert"),
+    ("CRIT", "crit"), ("ERROR", "err"), ("WARN", "warning"),
+    ("NOTICE", "notice"), ("INFO", "info"), ("DEBUG", "debug"),
+)
+
 HEADER = "Date / Time          Level   Unit / Process: Message"
 HELP = [
     "Up / Down: select line       Left / Right: horizontal scroll",
@@ -23,6 +29,7 @@ HELP = [
     "i / I: next / previous notice",
     "Mouse wheel: scroll     Left click: select line",
     "F2: choose First / Last / All entries",
+    "F3: choose priority (selected level and more severe)",
     "F5 or r: reload selected line range",
     "F10 or q: quit",
     "Press any key to return",
@@ -104,43 +111,43 @@ def jump(rows, index, key):
             return i
     return index
 
-def lines_menu(win, current, palette):
-    """Choose a line range; Escape leaves the journal unchanged."""
+def choice_menu(win, current, palette, options, title, cancel_key, hint):
+    """Shared selection menu; Escape leaves the journal unchanged."""
     choice = current
     while True:
         h, w = win.getmaxyx()
         win.erase()
         fill(win, 0, palette["bar"])
-        put(win, 0, 0, "F2 - Lines", palette["bar"])
+        put(win, 0, 0, title, palette["bar"])
         visible = max(1, h-3)
-        start = max(0, min(choice-visible+1, len(LINE_OPTIONS)-visible))
-        for y, index in enumerate(range(start, min(len(LINE_OPTIONS), start+visible)), 1):
+        start = max(0, min(choice-visible+1, len(options)-visible))
+        for y, index in enumerate(range(start, min(len(options), start+visible)), 1):
             attr = palette["selected"] if index == choice else 0
             if index == choice:
                 fill(win, y, attr)
-            put(win, y, 2, ("* " if index == current else "  ") + LINE_OPTIONS[index][0], attr)
-        put(win, h-2, 0, "All: may use substantial RAM", palette.get("warning", 0))
+            put(win, y, 2, ("* " if index == current else "  ") + options[index][0], attr)
+        put(win, h-2, 0, hint, palette.get("warning", 0))
         put(win, h-1, 0, "Enter Select | Esc Cancel", palette["menu"])
         win.refresh()
         key = win.getch()
-        if key in (27, curses.KEY_F2, ord("q")):
+        if key in (27, cancel_key, ord("q")):
             return current
         if key in (10, 13, curses.KEY_ENTER):
             return choice
         if key == curses.KEY_UP:
             choice = max(0, choice-1)
         elif key == curses.KEY_DOWN:
-            choice = min(len(LINE_OPTIONS)-1, choice+1)
+            choice = min(len(options)-1, choice+1)
         elif key == curses.KEY_HOME:
             choice = 0
         elif key == curses.KEY_END:
-            choice = len(LINE_OPTIONS)-1
+            choice = len(options)-1
         elif key == curses.KEY_MOUSE:
             try:
                 _, mx, my, _, buttons = curses.getmouse()
                 if buttons & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED):
                     index = start+my-1
-                    if 1 <= my <= visible and 0 <= index < len(LINE_OPTIONS):
+                    if 1 <= my <= visible and 0 <= index < len(options):
                         return index
             except curses.error:
                 pass
@@ -161,17 +168,21 @@ def run(win):
     notice = ""
     errors = warnings = 0
     line_mode = 5  # Last 1000, as in earlier versions.
+    level_mode = 0  # All priorities.
 
-    def refresh(requested=None):
-        nonlocal rows, selected, top, notice, errors, warnings, line_mode, offset
+    def refresh(requested=None, requested_level=None):
+        nonlocal rows, selected, top, notice, errors, warnings, line_mode, offset, level_mode
         mode = line_mode if requested is None else requested
         label, count, first = LINE_OPTIONS[mode]
+        level = level_mode if requested_level is None else requested_level
+        level_label, priority = LEVEL_OPTIONS[level]
         win.erase()
-        put(win, 0, 0, "Reading journal: " + label + "...")
+        put(win, 0, 0, "Reading journal: " + label + " | " + level_label + "...")
         win.refresh()
         try:
-            new_rows, notice = read_journal(count, first)
+            new_rows, notice = read_journal(count, first, priority)
             line_mode = mode
+            level_mode = level
             syntax.cache_clear()
             rows = new_rows
             errors, warnings = counts(rows)
@@ -196,7 +207,7 @@ def run(win):
         else:
             fill(win, 0, palette["bar"])
             put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()}", palette["bar"])
-            put(win, 1, 0, f"System | Default | {LINE_OPTIONS[line_mode][0]} | Entries: {len(rows):,}")
+            put(win, 1, 0, f"System | Default | {LINE_OPTIONS[line_mode][0]} | Level: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,}")
             fill(win, 2, palette["bar"])
             put(win, 2, 0, HEADER, palette["bar"], offset)
             for y, row in enumerate(rows[top:top+page], 3):
@@ -212,7 +223,7 @@ def run(win):
                 put(win, h-2, len(status)+len(err)+3, f"Warnings: {warnings:,}", palette.get("warning", 0) | curses.A_BOLD)
             fill(win, h-1, palette["menu"])
             x = 0
-            for shortcut, label in (("F1","Help"), ("F2","Lines"), ("F5","Refresh"), ("F10","Quit"),
+            for shortcut, label in (("F1","Help"), ("F2","Lines"), ("F3","Level"), ("F5","Refresh"), ("F10","Quit"),
                                     ("e/E","Error"), ("w/W","Warn"), ("i/I","Notice")):
                 put(win, h-1, x, shortcut, palette["key"])
                 x += len(shortcut)
@@ -229,9 +240,15 @@ def run(win):
             win.refresh()
             win.getch()
         elif key == curses.KEY_F2:
-            requested = lines_menu(win, line_mode, palette)
+            requested = choice_menu(win, line_mode, palette, LINE_OPTIONS,
+                                    "F2 - Lines", curses.KEY_F2, "All: may use substantial RAM")
             if requested != line_mode:
                 refresh(requested)
+        elif key == curses.KEY_F3:
+            requested = choice_menu(win, level_mode, palette, LEVEL_OPTIONS,
+                                    "F3 - Level", curses.KEY_F3, "Selected level and more severe")
+            if requested != level_mode:
+                refresh(requested_level=requested)
         elif key in (curses.KEY_F5, ord("r")):
             refresh()
         elif key == curses.KEY_MOUSE:

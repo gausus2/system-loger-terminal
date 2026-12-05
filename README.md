@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.03** — F2 line selection.
+Version **0.1.04** — F3 priority selection.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,13 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.04
+
+- F3 Level: All, EMERG, ALERT, CRIT, ERROR, WARN, NOTICE, INFO, DEBUG.
+- Same cumulative journalctl priority semantics as GUI stable-0.1.33: WARN includes priorities 0–4, ERROR includes 0–3.
+- Priority filtering happens before the F2 line limit. F5 preserves both selections.
+- Default level is All. WARP embedded levels still affect display and counts; native journalctl priority filtering can exclude WARP messages recorded as INFO, as in the GUI.
 
 ## 0.1.03
 
@@ -49,6 +56,7 @@ Local system journal, latest 1000 entries, severity colors (including WARP embed
 | i / I | Next / previous notice |
 | F1 | Help |
 | F2 | Lines |
+| F3 | Level |
 | F5 / r | Refresh |
 | F10 / q | Quit |
 
