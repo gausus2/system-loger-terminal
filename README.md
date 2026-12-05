@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.19** — journal namespace selection.
+Version **0.1.20** — top-bar namespace dropdown.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,13 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.20
+
+- Namespace is a prominent button at the start of the fixed top filter row. Tab or s opens a compact dropdown over the journal; Up/Down and Enter select, Escape or Tab cancels. The F1 Menu entry remains available.
+- Clicking the top button and dropdown items works when application mouse capture is enabled (m); default native terminal selection remains unchanged.
+- Journal read notices move below the function bar when no search/copy status is displayed, so they no longer overwrite the namespace control.
+- No new F-key bindings, dependencies or GUI changes.
 
 ## 0.1.19
 

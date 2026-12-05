@@ -65,7 +65,7 @@ HELP = [
     "F6: Since / Between time selection",
     "Enter: Unit Info for current journal line",
     "F1: Menu (Namespace / System Status / Help)",
-    "s: select journal namespace (Default / * / named)",
+    "Tab / s: open Namespace dropdown (Esc closes)",
     "F10 or q: quit",
     "Press any key to return",
 ]
@@ -405,14 +405,67 @@ def run(win):
             index_search()
         except Exception as exc:
             notice = str(exc).replace("\n", " ")
-    def select_namespace():
+    def select_namespace(dropdown=False):
         nonlocal follow
         names = ["Default", "*"] + discover_namespaces()
         if namespace not in names:
             names.append(namespace)
-        chosen = choice_menu(win, names.index(namespace), palette,
-                             tuple((name,) for name in names), "Namespace",
-                             ord("s"), "Default: standard journal | *: all namespaces")
+        current = names.index(namespace)
+        h, w = win.getmaxyx()
+        if not dropdown or h < 8 or w < 25:
+            chosen = choice_menu(win, current, palette,
+                                 tuple((name,) for name in names), "Namespace",
+                                 ord("s"), "Default: standard journal | *: all namespaces")
+        else:
+            # A dropdown attached to the first filter, leaving the journal visible.
+            visible = min(len(names), h-5)
+            width = min(w, max(24, max(len(name) for name in names)+8))
+            popup = win.derwin(visible+2, width, 2, 0)
+            choice = current
+            first = 0
+            chosen = None
+            while True:
+                first = max(0, min(first, max(0, len(names)-visible)))
+                if choice < first:
+                    first = choice
+                elif choice >= first+visible:
+                    first = choice-visible+1
+                popup.erase()
+                popup.box()
+                for y, index in enumerate(range(first, min(len(names), first+visible)), 1):
+                    label = ("* " if index == current else "  ") + names[index]
+                    attr = palette["selected"] if index == choice else palette.get("search_off", 0)
+                    put(popup, y, 1, label.ljust(width-2), attr)
+                popup.refresh()
+                key = win.getch()
+                if key in (27, 9, ord("s"), curses.KEY_F1, curses.KEY_RESIZE):
+                    break
+                if key in (10, 13, curses.KEY_ENTER):
+                    chosen = choice
+                    break
+                if key == curses.KEY_UP:
+                    choice = (choice-1) % len(names)
+                elif key == curses.KEY_DOWN:
+                    choice = (choice+1) % len(names)
+                elif key == curses.KEY_HOME:
+                    choice = 0
+                elif key == curses.KEY_END:
+                    choice = len(names)-1
+                elif key == curses.KEY_MOUSE:
+                    try:
+                        _, mx, my, _, buttons = curses.getmouse()
+                    except curses.error:
+                        continue
+                    if buttons & getattr(curses, "BUTTON4_PRESSED", 0):
+                        choice = max(0, choice-1)
+                    elif buttons & getattr(curses, "BUTTON5_PRESSED", 0):
+                        choice = min(len(names)-1, choice+1)
+                    elif buttons & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED):
+                        if 0 < mx < width-1 and 3 <= my < 3+visible:
+                            chosen = first+my-3
+                        break
+            del popup
+            win.touchwin()
         if chosen is not None and names[chosen] != namespace:
             follow = False
             refresh(requested_namespace=names[chosen])
@@ -428,7 +481,7 @@ def run(win):
         h, w = win.getmaxyx()
         split_status = w < 105
         status_rows = 2 if split_status else 1
-        search_rows = int(editing or bool(query) or bool(search_note) or bool(copy_note))
+        search_rows = int(editing or bool(query) or bool(search_note) or bool(copy_note) or bool(notice))
         footer_y = h-1-search_rows
         page = max(1, footer_y-3-status_rows)
         selected = max(0, min(selected, len(rows)-1))
@@ -439,12 +492,16 @@ def run(win):
             top = selected-page+1
         win.erase()
         button_regions = []
+        namespace_end = 0
         if h < 7 + int(split_status) + search_rows or w < 25:
             put(win, 0, 0, "Resize terminal (q quits)")
         else:
             fill(win, 0, palette["bar"])
             put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()} | Follow: {'ON' if follow else 'OFF'} | Mouse: {'ON' if mouse_enabled else 'OFF'}", palette["bar"])
-            put(win, 1, 0, f"System | Namespace: {namespace} | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,} | Time: {time_mode[3]}")
+            namespace_button = f" Namespace: {namespace} v "
+            namespace_end = min(w-1, len(namespace_button))
+            put(win, 1, 0, namespace_button, palette["menu"] | curses.A_BOLD)
+            put(win, 1, namespace_end, f" [Tab] | System | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,} | Time: {time_mode[3]}")
             fill(win, 2, palette["bar"])
             put(win, 2, 0, HEADER, palette["bar"], offset)
             for y, row in enumerate(rows[top:top+page], 3):
@@ -452,9 +509,6 @@ def run(win):
             status = f"Line {selected+1 if rows else 0:,}/{len(rows):,} | "
             if marked:
                 status = f"Marked: {len(marked):,} | " + status
-            if notice:
-                fill(win, 1, 0)
-                put(win, 1, 0, notice, curses.A_BOLD)
             status_y = footer_y-status_rows
             put(win, status_y, 0, status, curses.A_BOLD)
             x = len(status)
@@ -497,7 +551,7 @@ def run(win):
                         pass
                 else:
                     current_hit = bisect.bisect_left(hit_rows, selected)+1 if selected in hits else 0
-                    text = copy_note or search_note or f"Regex: {query} | Match {current_hit}/{len(hit_rows)} | n Next | N Prev | Esc Clear"
+                    text = copy_note or search_note or (f"Regex: {query} | Match {current_hit}/{len(hit_rows)} | n Next | N Prev | Esc Clear" if query else notice)
                     put(win, y, 0, text, palette.get("search_off", 0))
         try:
             curses.curs_set(1 if editing else 0)
@@ -515,7 +569,9 @@ def run(win):
             except curses.error:
                 continue
             left = buttons & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED)
-            if left and my == footer_y:
+            if left and my == 1 and 0 <= mx < namespace_end:
+                key = 9
+            elif left and my == footer_y:
                 key = next((k for lo, hi, k in button_regions if lo <= mx < hi), -1)
                 if key == -1:
                     continue
@@ -556,7 +612,7 @@ def run(win):
                     go_match(hit_rows[0])
             elif key == curses.KEY_F10:
                 return
-            elif key in (curses.KEY_F1, curses.KEY_F2, curses.KEY_F3, curses.KEY_F4, curses.KEY_F5, curses.KEY_F6, curses.KEY_F8, curses.KEY_F9):
+            elif key in (9, curses.KEY_F1, curses.KEY_F2, curses.KEY_F3, curses.KEY_F4, curses.KEY_F5, curses.KEY_F6, curses.KEY_F8, curses.KEY_F9):
                 editing = False
                 curses.ungetch(key)
             elif key == curses.KEY_LEFT:
@@ -641,8 +697,8 @@ def run(win):
                    curses.KEY_UP, curses.KEY_DOWN, curses.KEY_PPAGE, curses.KEY_NPAGE,
                    curses.KEY_HOME, curses.KEY_MOUSE, *map(ord, "eEwWiI")):
             follow = False
-        if key == ord("s"):
-            select_namespace()
+        if key in (9, ord("s")):
+            select_namespace(dropdown=True)
         elif key == curses.KEY_F1:
             follow = False
             options = (("System Status",), ("Namespace",), ("Help",), ("Back",))
