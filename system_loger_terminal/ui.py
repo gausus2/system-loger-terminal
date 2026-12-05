@@ -60,7 +60,7 @@ HELP = [
     "Space: toggle line mark | Shift+Up/Down: mark range",
     "F5 or c: copy complete marked lines to clipboard",
     "Esc: clear marks first, then search highlighting",
-    "F8: toggle Follow (refresh every 3 seconds)",
+    "F8: toggle Follow (refresh every 5 seconds)",
     "F9 or r: refresh",
     "F6: Since / Between time selection",
     "Enter: Unit Info for current journal line",
@@ -346,6 +346,7 @@ def run(win):
     namespace = "Default"
     follow = False
     next_refresh = 0.0
+    follow_checked = ''
     query = ""
     pattern = None
     hits = {}
@@ -382,7 +383,7 @@ def run(win):
 
 
     def refresh(requested=None, requested_level=None, requested_exact=None, requested_time=None, quiet=False, requested_namespace=None):
-        nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode, exact_mode, time_mode, range_anchor, copy_note, namespace
+        nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode, exact_mode, time_mode, range_anchor, copy_note, namespace, follow_checked
         mode = line_mode if requested is None else requested
         label, count, first = LINE_OPTIONS[mode]
         level = level_mode if requested_level is None else requested_level
@@ -403,8 +404,14 @@ def run(win):
             exact_mode = exact
             time_mode = active_time
             namespace = active_namespace
-            syntax.cache_clear()
-            column_spans.cache_clear()
+            if quiet:
+                follow_checked = datetime.datetime.now().strftime('%H:%M:%S')
+                if new_rows == rows:
+                    selected = max(0, len(rows)-1)
+                    return
+            else:
+                syntax.cache_clear()
+                column_spans.cache_clear()
             rows = new_rows
             marked.clear()
             range_anchor = None
@@ -418,6 +425,8 @@ def run(win):
             index_search()
         except Exception as exc:
             notice = str(exc).replace("\n", " ")
+            if quiet:
+                follow_checked = "ERROR " + datetime.datetime.now().strftime("%H:%M:%S")
     def select_namespace(dropdown=False):
         nonlocal follow
         names = ["Default", "*"] + discover_namespaces()
@@ -490,7 +499,8 @@ def run(win):
         now = time.monotonic()
         if follow and now >= next_refresh:
             refresh(quiet=True)
-            next_refresh = time.monotonic()+3.0
+            next_refresh = time.monotonic()+5.0
+        now = time.monotonic()
         flashing = now < flash_until
         flash = (0, 1, 2, 3, 2, 1)[min(5, int(max(0.0, now-(flash_until-3.0))*4) % 6)] if flashing else 4
         h, w = win.getmaxyx()
@@ -520,7 +530,7 @@ def run(win):
             put(win, 0, 0, "Resize terminal (q quits)")
         else:
             fill(win, 0, palette["bar"])
-            put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()} | Follow: {'ON' if follow else 'OFF'} | Mouse: {'ON' if mouse_enabled else 'OFF'}", palette["bar"])
+            put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()} | Follow: {'ON 5s ' + follow_checked if follow else 'OFF'} | Mouse: {'ON' if mouse_enabled else 'OFF'}", palette["bar"])
             namespace_button = f" Namespace: {namespace} v "
             namespace_end = min(w-1, len(namespace_button))
             put(win, 1, 0, namespace_button, palette["menu"] | curses.A_BOLD)
@@ -593,7 +603,8 @@ def run(win):
             pass
         win.refresh()
         previous_frame = (layout, selected)
-        win.timeout(250 if flashing else 500 if follow else -1)
+        delay = max(1, int((next_refresh-time.monotonic())*1000)) if follow else -1
+        win.timeout(min(250, delay) if flashing and follow else 250 if flashing else delay)
         key = win.getch()
         win.timeout(-1)  # Menus always wait for input.
         if key == -1:
@@ -611,6 +622,8 @@ def run(win):
                 if key == -1:
                     continue
             elif not editing:
+                if not (left or buttons & (getattr(curses, "BUTTON4_PRESSED", 0) | getattr(curses, "BUTTON5_PRESSED", 0))):
+                    continue
                 follow = False
                 range_anchor = None
                 range_base.clear()
@@ -792,14 +805,19 @@ def run(win):
         elif key == curses.KEY_F8:
             if follow:
                 follow = False
-            elif LINE_OPTIONS[line_mode][2] or LINE_OPTIONS[line_mode][1] is None or time_mode[2]:
-                search_note = "Follow requires Last N and no fixed end time"
+            elif LINE_OPTIONS[line_mode][2] or time_mode[2]:
+                search_note = "Follow requires Last N or All, without a fixed end time"
             else:
                 follow = True
+                marked.clear()
+                copy_note = ""
                 search_note = ""
+                follow_checked = ""
                 next_refresh = 0.0
         elif key in (curses.KEY_F9, ord("r")):
-            refresh()
+            refresh(quiet=follow)
+            if follow:
+                next_refresh = time.monotonic()+5.0
         elif key == curses.KEY_UP:
             selected -= 1
             cursor_only = True

@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.22** — lower CPU cost during journal navigation.
+Version **0.1.23** — Follow improvements.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,12 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.23
+
+- F8 Follow polls every five seconds, shows last successful check time (or ERROR), supports Last N and All, and retains namespace and other filters. First N and fixed end times remain unsupported.
+- Wait until next poll instead of redrawing every 500 ms. Unchanged results retain caches and skip rebuilding search/counts; changed results preserve syntax caches. Mouse release events no longer stop Follow.
+- All mode rereads the entire selected journal on each poll and can be expensive; Last 1000 is recommended for weak ARM hosts. Incremental cursor-based follow is not implemented yet.
 
 ## 0.1.22
 
