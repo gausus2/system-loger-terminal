@@ -30,11 +30,13 @@ def parse_entry(item):
     return Entry(stamp, effective_priority(item), clean(display_sender(item)),
                  clean(message_text(item.get("MESSAGE", "")).replace("\n", " ⏎ ")))
 
-def read_journal(count=1000):
-    cmd = ["journalctl", "--system", "--no-pager", "--output=json", "--lines=" + str(count)]
+def read_journal(count=1000, first=False):
+    cmd = ["journalctl", "--system", "--no-pager", "--output=json"]
+    if count is not None:
+        cmd.append("--lines=" + ("+" if first else "") + str(count))
     rows = []
     skipped = 0
-    with stream(None, cmd, timeout=30) as (lines, state):
+    with stream(None, cmd, timeout=300 if count is None else 30) as (lines, state):
         for line in lines:
             try:
                 rows.append(parse_entry(json.loads(line)))

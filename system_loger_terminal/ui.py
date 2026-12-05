@@ -7,6 +7,13 @@ from .journal import read_journal, counts
 from .LnavColors import spans
 from functools import lru_cache
 
+LINE_OPTIONS = (
+    ("First 10", 10, True), ("First 100", 100, True),
+    ("First 1000", 1000, True), ("Last 10", 10, False),
+    ("Last 100", 100, False), ("Last 1000", 1000, False),
+    ("All", None, False),
+)
+
 HEADER = "Date / Time          Level   Unit / Process: Message"
 HELP = [
     "Up / Down: select line       Left / Right: horizontal scroll",
@@ -15,7 +22,8 @@ HELP = [
     "w / W: next / previous warning",
     "i / I: next / previous notice",
     "Mouse wheel: scroll     Left click: select line",
-    "F5 or r: reload last 1000 entries",
+    "F2: choose First / Last / All entries",
+    "F5 or r: reload selected line range",
     "F10 or q: quit",
     "Press any key to return",
 ]
@@ -96,6 +104,47 @@ def jump(rows, index, key):
             return i
     return index
 
+def lines_menu(win, current, palette):
+    """Choose a line range; Escape leaves the journal unchanged."""
+    choice = current
+    while True:
+        h, w = win.getmaxyx()
+        win.erase()
+        fill(win, 0, palette["bar"])
+        put(win, 0, 0, "F2 - Lines", palette["bar"])
+        visible = max(1, h-3)
+        start = max(0, min(choice-visible+1, len(LINE_OPTIONS)-visible))
+        for y, index in enumerate(range(start, min(len(LINE_OPTIONS), start+visible)), 1):
+            attr = palette["selected"] if index == choice else 0
+            if index == choice:
+                fill(win, y, attr)
+            put(win, y, 2, ("* " if index == current else "  ") + LINE_OPTIONS[index][0], attr)
+        put(win, h-2, 0, "All: may use substantial RAM", palette.get("warning", 0))
+        put(win, h-1, 0, "Enter Select | Esc Cancel", palette["menu"])
+        win.refresh()
+        key = win.getch()
+        if key in (27, curses.KEY_F2, ord("q")):
+            return current
+        if key in (10, 13, curses.KEY_ENTER):
+            return choice
+        if key == curses.KEY_UP:
+            choice = max(0, choice-1)
+        elif key == curses.KEY_DOWN:
+            choice = min(len(LINE_OPTIONS)-1, choice+1)
+        elif key == curses.KEY_HOME:
+            choice = 0
+        elif key == curses.KEY_END:
+            choice = len(LINE_OPTIONS)-1
+        elif key == curses.KEY_MOUSE:
+            try:
+                _, mx, my, _, buttons = curses.getmouse()
+                if buttons & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED):
+                    index = start+my-1
+                    if 1 <= my <= visible and 0 <= index < len(LINE_OPTIONS):
+                        return index
+            except curses.error:
+                pass
+
 def run(win):
     try:
         curses.curs_set(0)
@@ -111,19 +160,24 @@ def run(win):
     rows, selected, top, offset = [], 0, 0, 0
     notice = ""
     errors = warnings = 0
+    line_mode = 5  # Last 1000, as in earlier versions.
 
-    def refresh():
-        nonlocal rows, selected, top, notice, errors, warnings
+    def refresh(requested=None):
+        nonlocal rows, selected, top, notice, errors, warnings, line_mode, offset
+        mode = line_mode if requested is None else requested
+        label, count, first = LINE_OPTIONS[mode]
         win.erase()
-        put(win, 0, 0, "Reading journal...")
+        put(win, 0, 0, "Reading journal: " + label + "...")
         win.refresh()
         try:
-            new_rows, notice = read_journal()
+            new_rows, notice = read_journal(count, first)
+            line_mode = mode
             syntax.cache_clear()
             rows = new_rows
             errors, warnings = counts(rows)
-            selected = max(0, len(rows)-1)
+            selected = 0 if first else max(0, len(rows)-1)
             top = selected
+            offset = 0
         except Exception as exc:
             notice = str(exc).replace("\n", " ")
     refresh()
@@ -142,7 +196,7 @@ def run(win):
         else:
             fill(win, 0, palette["bar"])
             put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()}", palette["bar"])
-            put(win, 1, 0, f"System | Default | Last 1000 | Entries: {len(rows):,}")
+            put(win, 1, 0, f"System | Default | {LINE_OPTIONS[line_mode][0]} | Entries: {len(rows):,}")
             fill(win, 2, palette["bar"])
             put(win, 2, 0, HEADER, palette["bar"], offset)
             for y, row in enumerate(rows[top:top+page], 3):
@@ -158,7 +212,7 @@ def run(win):
                 put(win, h-2, len(status)+len(err)+3, f"Warnings: {warnings:,}", palette.get("warning", 0) | curses.A_BOLD)
             fill(win, h-1, palette["menu"])
             x = 0
-            for shortcut, label in (("F1","Help"), ("F5","Refresh"), ("F10","Quit"),
+            for shortcut, label in (("F1","Help"), ("F2","Lines"), ("F5","Refresh"), ("F10","Quit"),
                                     ("e/E","Error"), ("w/W","Warn"), ("i/I","Notice")):
                 put(win, h-1, x, shortcut, palette["key"])
                 x += len(shortcut)
@@ -174,6 +228,10 @@ def run(win):
                 put(win, y, 0, line)
             win.refresh()
             win.getch()
+        elif key == curses.KEY_F2:
+            requested = lines_menu(win, line_mode, palette)
+            if requested != line_mode:
+                refresh(requested)
         elif key in (curses.KEY_F5, ord("r")):
             refresh()
         elif key == curses.KEY_MOUSE:

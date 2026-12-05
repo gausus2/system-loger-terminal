@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.02** — terminal colors and mouse support.
+Version **0.1.03** — F2 line selection.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,14 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.03
+
+- F2 Lines: First 10/100/1000, Last 10/100/1000, All.
+- Select with arrows and Enter or left click; Esc cancels.
+- Default remains Last 1000. First opens at the oldest selected record; Last and All open at the newest.
+- F5 reloads the active selection. Counts refer to the loaded entries.
+- All reads the complete accessible system journal into memory, without a line limit, with a five-minute read timeout. On small ARM systems, prefer a bounded selection if the journal is large.
 
 ## 0.1.02
 
@@ -40,10 +48,11 @@ Local system journal, latest 1000 entries, severity colors (including WARP embed
 | w / W | Next / previous warning |
 | i / I | Next / previous notice |
 | F1 | Help |
+| F2 | Lines |
 | F5 / r | Refresh |
 | F10 / q | Quit |
 
-Refresh reads the latest 1000 entries again and moves to the end. Counts refer only to loaded entries. Journal warnings are displayed in the status line.
+Refresh reloads the selected range and moves to its first entry for First, or its last entry for Last/All. Counts refer only to loaded entries. Journal warnings are displayed in the status line.
 
 ## Attribution and license
 
