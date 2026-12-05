@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.07** — distinct urgent severity colors.
+Version **0.1.08** — exact level filter.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,12 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.08
+
+- F4 Filter Level selects exactly one native journal priority (e.g. ERROR uses `--priority=err..err`). All clears the level filter.
+- F3 retains its existing threshold semantics and exact INFO/DEBUG exceptions. F3 and F4 replace each other; Escape cancels without changing the active filter.
+- Filtering occurs before F2 line limits; F5 preserves the active filter. WARP effective priority display and counters remain unchanged, so embedded WARP severity may differ from the native priority selected.
 
 ## 0.1.07
 
@@ -75,6 +81,7 @@ Local system journal, latest 1000 entries, severity colors (including WARP embed
 | F1 | Help |
 | F2 | Lines |
 | F3 | Level |
+| F4 | Filter Level |
 | F5 / r | Refresh |
 | F10 / q | Quit |
 

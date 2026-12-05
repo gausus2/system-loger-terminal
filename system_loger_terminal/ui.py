@@ -20,6 +20,12 @@ LEVEL_OPTIONS = (
     ("NOTICE", "notice"), ("INFO", "info..info"), ("DEBUG", "debug..debug"),
 )
 
+EXACT_LEVEL_OPTIONS = tuple(
+    (label, None if priority is None else
+     priority if ".." in priority else priority + ".." + priority)
+    for label, priority in LEVEL_OPTIONS
+)
+
 HEADER = "Date / Time          Level   Unit / Process: Message"
 HELP = [
     "Up / Down: select line       Left / Right: horizontal scroll",
@@ -30,6 +36,7 @@ HELP = [
     "Mouse wheel: scroll     Left click: select line",
     "F2: choose First / Last / All entries",
     "F3: priority threshold; INFO/DEBUG exact only",
+    "F4: filter one exact level (All clears level filter)",
     "F5 or r: reload selected line range",
     "F10 or q: quit",
     "Press any key to return",
@@ -132,7 +139,7 @@ def choice_menu(win, current, palette, options, title, cancel_key, hint):
             attr = palette["selected"] if index == choice else 0
             if index == choice:
                 fill(win, y, attr)
-            if cancel_key == curses.KEY_F3 and index > 0:
+            if cancel_key in (curses.KEY_F3, curses.KEY_F4) and index > 0:
                 level_attr = palette.get(index-1, 0)
                 attr = level_attr | (curses.A_UNDERLINE if index == choice else 0)
             put(win, y, 2, ("* " if index == current else "  ") + options[index][0], attr)
@@ -141,7 +148,7 @@ def choice_menu(win, current, palette, options, title, cancel_key, hint):
         win.refresh()
         key = win.getch()
         if key in (27, cancel_key, ord("q")):
-            return current
+            return None
         if key in (10, 13, curses.KEY_ENTER):
             return choice
         if key == curses.KEY_UP:
@@ -179,13 +186,17 @@ def run(win):
     totals = (0,) * 6
     line_mode = 5  # Last 1000, as in earlier versions.
     level_mode = 0  # All priorities.
+    exact_mode = False  # F3 threshold and F4 exact are mutually exclusive.
 
-    def refresh(requested=None, requested_level=None):
-        nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode
+    def refresh(requested=None, requested_level=None, requested_exact=None):
+        nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode, exact_mode
         mode = line_mode if requested is None else requested
         label, count, first = LINE_OPTIONS[mode]
         level = level_mode if requested_level is None else requested_level
-        level_label, priority = LEVEL_OPTIONS[level]
+        exact = exact_mode if requested_exact is None else requested_exact
+        if level == 0:
+            exact = False
+        level_label, priority = (EXACT_LEVEL_OPTIONS if exact else LEVEL_OPTIONS)[level]
         win.erase()
         put(win, 0, 0, "Reading journal: " + label + " | " + level_label + "...")
         win.refresh()
@@ -193,6 +204,7 @@ def run(win):
             new_rows, notice = read_journal(count, first, priority)
             line_mode = mode
             level_mode = level
+            exact_mode = exact
             syntax.cache_clear()
             rows = new_rows
             totals = counts(rows)
@@ -219,7 +231,7 @@ def run(win):
         else:
             fill(win, 0, palette["bar"])
             put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()}", palette["bar"])
-            put(win, 1, 0, f"System | Default | {LINE_OPTIONS[line_mode][0]} | Level: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,}")
+            put(win, 1, 0, f"System | Default | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,}")
             fill(win, 2, palette["bar"])
             put(win, 2, 0, HEADER, palette["bar"], offset)
             for y, row in enumerate(rows[top:top+page], 3):
@@ -244,7 +256,7 @@ def run(win):
                     x += 3
             fill(win, h-1, palette["menu"])
             x = 0
-            for shortcut, label in (("F1","Help"), ("F2","Lines"), ("F3","Level"), ("F5","Refresh"), ("F10","Quit"),
+            for shortcut, label in (("F1","Help"), ("F2","Lines"), ("F3","Level"), ("F4","Filter Level"), ("F5","Refresh"), ("F10","Quit"),
                                     ("e/E","Error"), ("w/W","Warn"), ("i/I","Notice")):
                 put(win, h-1, x, shortcut, palette["key"])
                 x += len(shortcut)
@@ -263,13 +275,18 @@ def run(win):
         elif key == curses.KEY_F2:
             requested = choice_menu(win, line_mode, palette, LINE_OPTIONS,
                                     "F2 - Lines", curses.KEY_F2, "All: may use substantial RAM")
-            if requested != line_mode:
+            if requested is not None and requested != line_mode:
                 refresh(requested)
         elif key == curses.KEY_F3:
-            requested = choice_menu(win, level_mode, palette, LEVEL_OPTIONS,
+            requested = choice_menu(win, level_mode if not exact_mode else 0, palette, LEVEL_OPTIONS,
                                     "F3 - Level", curses.KEY_F3, "INFO/DEBUG exact; other levels cumulative")
-            if requested != level_mode:
-                refresh(requested_level=requested)
+            if requested is not None and (requested != level_mode or exact_mode):
+                refresh(requested_level=requested, requested_exact=False)
+        elif key == curses.KEY_F4:
+            requested = choice_menu(win, level_mode if exact_mode else 0, palette, EXACT_LEVEL_OPTIONS,
+                                    "F4 - Filter Level", curses.KEY_F4, "Only selected level | All clears filter")
+            if requested is not None and (requested != level_mode or not exact_mode):
+                refresh(requested_level=requested, requested_exact=True)
         elif key in (curses.KEY_F5, ord("r")):
             refresh()
         elif key == curses.KEY_MOUSE:
