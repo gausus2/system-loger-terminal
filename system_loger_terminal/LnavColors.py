@@ -27,12 +27,13 @@ EXTRA = (
     ("sql", re.compile(r"\b(?:SELECT|INSERT|UPDATE|DELETE|FROM|WHERE|JOIN|CREATE|ALTER|DROP)\b")),
     ("xml", re.compile(r"</?[A-Za-z][^<>]*>")),
     ("ip", re.compile(r"(?<![\w:])(?:[0-9a-fA-F]{0,4}:){2,}[0-9a-fA-F]{0,4}(?![\w:])")),
+    ("number", re.compile(r"(?<![\w-])[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}(?![\w-])")),
     ("number", re.compile(
-        r"(?<![\w.,])[-+]?(?:\d+(?:[.,]\d+)*|[.,]\d+)"
+        r"(?<![\w.,-])[-+]?(?:\d+(?:[.,]\d+)*|[.,]\d+)"
         r"(?:[eE][-+]?\d+)?"
         r"(?:[ \t]?(?:[KMGTPE]i?B(?:/s)?|[KMGTPE](?:/s)?|B(?:/s)?|"
         r"ns|us|µs|ms|s|min|h|Hz|kHz|MHz|GHz|mV|V|mA|A|W|°C|%))?"
-        r"(?![\w]|[.,]\d)", re.IGNORECASE)),
+        r"(?![\w-]|[.,]\d)", re.IGNORECASE)),
 )
 
 def spans(line):

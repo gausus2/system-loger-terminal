@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.23** — Follow improvements.
+Version **0.1.24** — consistent numeric and UUID highlighting.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,10 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.24
+
+- Complete UUIDs (including WARP request IDs) use the existing blue number color rather than isolated numeric fragments. Generic numeric matching avoids partial matches inside hyphenated identifiers. Existing timestamp, IP, quoted text and other higher-priority styles remain unchanged.
 
 ## 0.1.23
 
