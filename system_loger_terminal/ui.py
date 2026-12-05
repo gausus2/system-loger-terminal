@@ -527,7 +527,7 @@ def run(win):
             x = 0
             for shortcut, label in (("F1","Menu"), ("F2","Lines"), ("F3","Level"), ("F4","Filter Level"), ("F5","Copy"), ("F6","Time"), ("F7","Regex"), ("F8","Follow" if not follow else "Stop"), ("F9","Refresh"), ("F10","Quit")):
                 start_x = x
-                put(win, footer_y, x, shortcut, palette["key"])
+                put(win, footer_y, x, shortcut, palette["function_key"])
                 x += len(shortcut)
                 put(win, footer_y, x, " "+label+" ", palette["menu"])
                 x += len(label)+2

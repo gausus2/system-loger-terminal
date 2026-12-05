@@ -3,7 +3,7 @@ import curses
 from .LnavColors import PALETTE, IDENTIFIERS
 
 def init():
-    result = {"bar": curses.A_REVERSE, "key": curses.A_BOLD,
+    result = {"bar": curses.A_REVERSE, "function_key": curses.A_BOLD,
               "menu": curses.A_REVERSE, "selected": curses.A_REVERSE}
     if not curses.has_colors():
         for p in range(3):
@@ -61,7 +61,9 @@ def init():
     result[6] = curses.A_NORMAL
     result[7] = curses.A_DIM
     result["bar"] = pair(7, 4, curses.A_REVERSE) | curses.A_BOLD
-    result["key"] = pair(7, 4, curses.A_REVERSE) | curses.A_BOLD
+    result["function_key"] = pair(7, 4, curses.A_REVERSE) | curses.A_BOLD
+    # Log key=value field names must not inherit the function-key background.
+    result["key"] = curses.A_NORMAL
     result["menu"] = pair(0, 6, curses.A_REVERSE)
     result["selected"] = curses.A_REVERSE
     # Grayscale pulse with contrasting text; no changes to syntax colors.
