@@ -9,6 +9,22 @@ from .clipboard import copy_lines
 from .footer import draw_shortcuts
 from .journal import clean, read_context
 from .users import discover_users
+from .LnavColors import spans
+from functools import lru_cache
+import unicodedata
+
+@lru_cache(maxsize=512)
+def report_spans(text):
+    """Cache terminal coordinates of the journal syntax spans."""
+    positions = None
+    if not text.isascii():
+        positions = [0]
+        for char in text:
+            positions.append(positions[-1] + (0 if unicodedata.combining(char) else
+                             2 if unicodedata.east_asian_width(char) in ("W", "F") else 1))
+    return tuple((a, b, tag, a if positions is None else positions[a],
+                  b if positions is None else positions[b]) for a, b, tag in spans(text))
+
 
 PERIOD_OPTIONS = tuple((label, value) for label, value in SystemStatus.PERIODS.items()) + (("Custom...", None),)
 
@@ -215,7 +231,23 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                 if selected == index:
                     attr |= curses.A_REVERSE
                     fill(win, y, curses.A_REVERSE)
-                put(win, y, 0, ("> " if target else "  ") + line, attr, offset)
+                prefix = "> " if target else "  "
+                text = prefix + line
+                put(win, y, 0, text, attr, offset)
+                # Keep counts and severity labels authoritative; color the
+                # source/message portion using exactly the journal lexer.
+                match = re.match(r"^\s*\d[\d,]*\s+(?:EMERG|ALERT|CRIT|ERROR|WARN|NOTICE|INFO|DEBUG)\s+", line)
+                if match and target:
+                    start = len(prefix) + match.end()
+                    selection = curses.A_REVERSE if selected == index else 0
+                    for a, b, tag, left, right in report_spans(text[start:]):
+                        left += start
+                        right += start
+                        if right <= offset or left >= offset+w-1:
+                            continue
+                        put(win, y, max(0, left-offset), text[start+a:start+b],
+                            palette.get(tag, palette.get(level, 0)) | selection,
+                            max(0, offset-left))
             journal_bar = palette.get("namespace_active", palette["bar"]) if focus == "journal" else palette["bar"]
             fill(win, split, journal_bar)
             put(win, split, 0, ("[>] " if focus == "journal" else "    ") + "Journal | " + journal_note, journal_bar)

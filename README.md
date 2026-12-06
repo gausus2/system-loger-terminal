@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.37** — User Status.
+Version **0.1.38** — journal syntax colors in status reports.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,10 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.38
+
+- System Status and User Status apply the existing journal syntax lexer and palette to source/message text in the Top 20 and Top 30 lists. Counts, priority labels, selection and cursor jumps remain unchanged. Syntax coordinates are cached for responsive scrolling.
 
 ## 0.1.37
 
