@@ -666,20 +666,26 @@ def run(win):
             footer_attr = palette.get("function_label", palette["menu"])
             fill(win, footer_y, footer_attr)
             labels = ("Menu", "Lines", "Level", "Filter", "Copy", "Time", "Regex",
-                      "Follow" if not follow else "Stop", "Refresh", "Quit")
+                      "Follow" if not follow else "Stop", "Refresh", "Quit", "Reset")
             # MC-style slots span the terminal width; hit regions match the slots.
+            slots = len(labels)
             for index, label in enumerate(labels, 1):
-                start_x = (index-1)*(w-1)//10
-                end_x = index*(w-1)//10
+                start_x = (index-1)*(w-1)//slots
+                end_x = index*(w-1)//slots
                 size = end_x-start_x
                 if size <= 0:
                     continue
-                number = str(index)
-                shortcut = "F" + number
+                shortcut = "Esc" if index == slots else "F" + str(index)
+                keycode = 27 if index == slots else getattr(curses, "KEY_F"+str(index))
                 attr = palette.get("function_alt", footer_attr) if index % 2 == 0 else footer_attr
-                put(win, footer_y, start_x, (shortcut+" "+label).ljust(size)[:size], attr)
+                if shortcut == "Esc" and size >= 9:
+                    label = "/ Reset"
+                    caption = shortcut+" "+label if size >= 11 else shortcut+"/Reset"
+                else:
+                    caption = shortcut+" "+label
+                put(win, footer_y, start_x, caption.ljust(size)[:size], attr)
                 put(win, footer_y, start_x, shortcut[:size], palette["function_key"])
-                button_regions.append((start_x, end_x, getattr(curses, "KEY_F"+number)))
+                button_regions.append((start_x, end_x, keycode))
             if search_rows:
                 y = h-1
                 if editing:

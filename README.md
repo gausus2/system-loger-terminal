@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.55** — Escape clears unit filter.
+Version **0.1.56** — Escape Reset footer button.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,10 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.56
+
+- Main journal footer includes Esc / Reset after F10 Quit. Clicking the button with mouse capture enabled invokes the same Escape behavior as the keyboard. Existing Escape reset order and filters are unchanged.
 
 ## 0.1.55
 
