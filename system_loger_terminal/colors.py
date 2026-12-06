@@ -68,6 +68,9 @@ def init():
     result["function_alt"] = pair(nearest("#c0c0c0", curses.COLOR_WHITE), nearest("#383838", curses.COLOR_BLACK))
     result["top_button"] = pair(nearest("#dddddd", curses.COLOR_WHITE), footer_bg, curses.A_BOLD) | curses.A_BOLD
     result["top_border"] = pair(nearest("#777777", curses.COLOR_WHITE), footer_bg)
+    result["help_heading"] = pair(nearest("#79d88b", curses.COLOR_GREEN), footer_bg, curses.A_BOLD) | curses.A_BOLD
+    result["help_key"] = pair(nearest("#e8c46d", curses.COLOR_YELLOW)) | curses.A_BOLD
+    result["help_text"] = pair(nearest("#c0c0c0", curses.COLOR_WHITE))
     result["context_label"] = pair(nearest("#81c7ce", curses.COLOR_CYAN)) | curses.A_BOLD
     result["context_value"] = pair(nearest("#79d88b", curses.COLOR_GREEN)) | curses.A_BOLD
     # Log key=value field names must not inherit the function-key background.

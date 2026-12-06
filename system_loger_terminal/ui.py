@@ -8,7 +8,7 @@ import socket
 import queue
 import threading
 import unicodedata
-from . import __version__, colors, status_view, unit_view
+from . import __version__, colors, status_view, unit_view, help_view
 from .journal import read_journal, counts, count_journal
 from .namespaces import discover_namespaces
 from .clipboard import copy_lines
@@ -44,35 +44,6 @@ TIME_OPTIONS = (
 )
 
 HEADER = "Date / Time          Level   Unit / Process: Message"
-HELP = [
-    "Up / Down: select line       Left / Right: horizontal scroll",
-    "Page Up / Down: page         Home / End: first / last",
-    "e / E: next / previous error (EMERG through ERROR)",
-    "w / W: next / previous warning",
-    "n / N: next / previous notice",
-    "Mouse default: native terminal text selection and copy",
-    "Mouse ON: wheel scroll | Left click: mark/unmark line",
-    "Mouse: click function buttons | Shift+drag: terminal text selection",
-    "m: toggle application mouse capture (default OFF)",
-    "F2: choose First / Last / All entries",
-    "F3: priority threshold; INFO/DEBUG exact only",
-    "F4: filter one exact level (All clears level filter)",
-    "F7 / Ctrl+F: inline regex search (smart case)",
-    "f / F: next / previous match (wrap around)",
-    "Space: toggle line mark | Shift+Up/Down: mark range",
-    "F5 or c: copy complete marked lines to clipboard",
-    "Esc: clear marks first, then search highlighting",
-    "F8: toggle Follow (refresh every 5 seconds)",
-    "F9 or r: refresh",
-    "F6: Since / Between time selection",
-    "Enter: Unit Info for current journal line",
-    "Unit Info: F3 Edit / F4 Full Edit / F6 Restart (confirmation + sudo)",
-    "F1: Menu (Namespace / System Status / User Status / Help)",
-    "Shift+S: System Status | Shift+U: User Status",
-    "Tab / s: open Namespace dropdown (Esc closes)",
-    "F10 or q: quit",
-    "Press any key to return",
-]
 
 def clip(text, start, width):
     """Clip by terminal columns, including wide Unicode characters."""
@@ -920,11 +891,7 @@ def run(win):
             elif chosen == 2:
                 select_namespace()
             elif chosen == 3:
-                win.erase()
-                for y, line in enumerate(HELP):
-                    put(win, y, 0, line)
-                win.refresh()
-                win.getch()
+                help_view.show(win, palette, put, fill)
         elif key == curses.KEY_F2:
             requested = choice_menu(win, line_mode, palette, LINE_OPTIONS,
                                     "F2 - Lines", curses.KEY_F2, "All: may use substantial RAM")
