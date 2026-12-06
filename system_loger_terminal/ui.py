@@ -589,9 +589,10 @@ def run(win):
                 if size <= 0:
                     continue
                 number = str(index)
+                shortcut = "F" + number
                 attr = palette.get("function_alt", footer_attr) if index % 2 == 0 else footer_attr
-                put(win, footer_y, start_x, (number+label).ljust(size)[:size], attr)
-                put(win, footer_y, start_x, number[:size], palette["function_key"])
+                put(win, footer_y, start_x, (shortcut+" "+label).ljust(size)[:size], attr)
+                put(win, footer_y, start_x, shortcut[:size], palette["function_key"])
                 button_regions.append((start_x, end_x, getattr(curses, "KEY_F"+number)))
             if search_rows:
                 y = h-1
