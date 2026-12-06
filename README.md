@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.43** — total matching journal entries in status bar.
+Version **0.1.44** — severity, frequency and recency ordering.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,10 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.44
+
+- Top 30 repeated messages in System Status and User Status are sorted by severity (EMERG, ALERT, CRIT, ERROR, WARN), then descending count, then descending last occurrence timestamp. Journal jumps still target the first occurrence. Top 20 sources are unchanged.
 
 ## 0.1.43
 
