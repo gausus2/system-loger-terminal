@@ -72,7 +72,9 @@ def read_context(cursor, namespace='Default', radius=100):
     if namespace != "Default":
         cmd.append("--namespace=" + namespace)
     def collect(reverse):
-        args = cmd + ["--cursor=" + cursor, "--lines=+" + str(radius+1)]
+        # Reverse output takes an unsigned limit; forward output needs +N.
+        limit = str(radius+1)
+        args = cmd + ["--cursor=" + cursor, "--lines=" + (limit if reverse else "+" + limit)]
         if reverse:
             args.append("--reverse")
         entries = []
