@@ -445,8 +445,9 @@ def run(win):
             put(win, 1, 0, f"[ Namespace: {namespace} v ]",
                 palette.get("namespace_active", curses.A_REVERSE | curses.A_BOLD))
             win.refresh()
-            popup = win.derwin(visible+2, width, 2, 0)
-            popup.bkgd(" ", palette.get("namespace_item", 0))
+            popup = curses.newwin(visible+2, width, 2, 0)
+            popup.bkgdset(" ", palette.get("namespace_item", 0))
+            popup.keypad(True)
             choice = current
             first = 0
             chosen = None
@@ -465,9 +466,10 @@ def run(win):
                     attr = (palette.get("namespace_active", curses.A_REVERSE | curses.A_BOLD)
                             if index == choice else palette.get("namespace", curses.A_BOLD)
                             if index == current else palette.get("namespace_item", 0))
-                    put(popup, y, 1, label.ljust(width-2), attr)
+                    popup.hline(y, 1, " ", width-2, attr)
+                    put(popup, y, 2, label[:max(1, width-4)], attr)
                 popup.refresh()
-                key = win.getch()
+                key = popup.getch()
                 if key in (27, 9, ord("s"), curses.KEY_F1, curses.KEY_RESIZE):
                     break
                 if key in (10, 13, curses.KEY_ENTER):

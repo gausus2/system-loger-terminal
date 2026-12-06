@@ -68,8 +68,10 @@ def init():
     result["selected"] = curses.A_REVERSE
     # Dedicated namespace control, independent of the function-key palette.
     green = nearest("#79d88b", curses.COLOR_GREEN)
-    result["namespace"] = pair(green, curses.COLOR_BLACK, curses.A_BOLD) | curses.A_BOLD
-    result["namespace_active"] = pair(curses.COLOR_BLACK, green, curses.A_REVERSE) | curses.A_BOLD
+    black = 16 if curses.COLORS >= 256 else curses.COLOR_BLACK
+    result["namespace"] = pair(green, black, curses.A_BOLD)
+    # Avoid A_BOLD: some terminals brighten ANSI black into gray or white.
+    result["namespace_active"] = pair(black, green, curses.A_REVERSE)
     result["namespace_item"] = pair(curses.COLOR_WHITE, curses.COLOR_BLACK)
     # Grayscale pulse with contrasting text; no changes to syntax colors.
     shades = (("#000000", 7, 0), ("#444444", 7, 0),
