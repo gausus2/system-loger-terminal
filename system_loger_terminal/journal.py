@@ -5,11 +5,33 @@ import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass
-from .Remote import stream
+from .Remote import stream, run
 from .WarpJournal import effective_priority, message_text
 from .JournalUnitTypes import display_sender, manager_unit_label, unit_type, COMMON_TYPES
 
 LEVELS = ("EMERG", "ALERT", "CRIT", "ERROR", "WARN", "NOTICE", "INFO", "DEBUG")
+
+BOOT_WIDTH = 7
+
+def boot_labels(namespace="Default"):
+    """Map actual journal boot IDs to journalctl's relative boot numbers."""
+    cmd = ["journalctl", "--list-boots", "--no-pager", "--quiet"]
+    if namespace != "Default":
+        cmd.append("--namespace=" + namespace)
+    try:
+        result = run(None, cmd, timeout=10)
+        if result.returncode:
+            return {}
+        labels = {}
+        for line in result.stdout.splitlines():
+            match = re.match(r"^\s*(-?\d+)\s+([0-9a-fA-F]{32})\b", line)
+            if match:
+                labels[match.group(2).lower()] = "B" + match.group(1)
+        return labels
+    except (OSError, RuntimeError, ValueError, TimeoutError):
+        return {}
+    except Exception:
+        return {}
 
 def clean(value):
     # Never send journal control characters directly to the terminal.
@@ -23,19 +45,21 @@ class Entry:
     message: str
     unit: str = None
     cursor: str = None
+    boot_label: str = "B?"
 
     @property
     def line(self):
-        return f"{self.stamp:19}  {LEVELS[self.priority]:6}  {self.sender}: {self.message}"
+        return f"{self.boot_label:<{BOOT_WIDTH}}{self.stamp:19}  {LEVELS[self.priority]:6}  {self.sender}: {self.message}"
 
-def parse_entry(item):
+def parse_entry(item, labels=None):
     stamp = datetime.datetime.fromtimestamp(int(item["__REALTIME_TIMESTAMP"])/1e6).strftime("%Y-%m-%d %H:%M:%S")
     # Match the GUI's metadata-based unit selection; never guess from MESSAGE.
     unit = manager_unit_label(item) or item.get("_SYSTEMD_UNIT")
     if unit_type(unit) not in COMMON_TYPES or not re.fullmatch(r"[A-Za-z0-9_:@.\-]+", unit or "") or unit.startswith("-"):
         unit = None
     return Entry(stamp, effective_priority(item), clean(display_sender(item)),
-                 clean(message_text(item.get("MESSAGE", "")).replace("\n", " ⏎ ")), unit, item.get("__CURSOR"))
+                 clean(message_text(item.get("MESSAGE", "")).replace("\n", " ⏎ ")), unit, item.get("__CURSOR"),
+                 (labels or {}).get(str(item.get("_BOOT_ID", "")).lower(), "B?"))
 
 def read_journal(count=1000, first=False, priority=None, since='', until='', namespace='Default', units=(), boot='All'):
     cmd = ["journalctl", "--system", "--no-pager", "--output=json"]
@@ -52,12 +76,13 @@ def read_journal(count=1000, first=False, priority=None, since='', until='', nam
         cmd.append("--boot=" + boot)
     if count is not None:
         cmd.append("--lines=" + ("+" if first else "") + str(count))
+    labels = boot_labels(namespace)
     rows = []
     skipped = 0
     with stream(None, cmd, timeout=300 if count is None else 30) as (lines, state):
         for line in lines:
             try:
-                rows.append(parse_entry(json.loads(line)))
+                rows.append(parse_entry(json.loads(line), labels))
             except (ValueError, TypeError, KeyError, AttributeError, OverflowError, OSError):
                 skipped += 1
     notice = state.get("stderr", "")
@@ -80,6 +105,7 @@ def read_context(cursor, namespace='Default', radius=100, user_mode=False, user_
         cmd.append("--namespace=" + namespace)
     if boot != "All":
         cmd.append("--boot=" + boot)
+    labels = boot_labels(namespace)
     def collect(reverse):
         # Reverse output takes an unsigned limit; forward output needs +N.
         limit = str(radius+1)
@@ -90,7 +116,7 @@ def read_context(cursor, namespace='Default', radius=100, user_mode=False, user_
         with stream(None, args, timeout=20) as (lines, state):
             for line in lines:
                 try:
-                    entries.append(parse_entry(json.loads(line)))
+                    entries.append(parse_entry(json.loads(line), labels))
                 except (ValueError, TypeError, KeyError, AttributeError, OverflowError, OSError):
                     continue
         return entries

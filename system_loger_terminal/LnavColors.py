@@ -21,7 +21,7 @@ PALETTE = {
 IDENTIFIERS = (("#d9ab83", "#80502a"), ("#9fc8eb", "#285a90"),
                ("#b5ca78", "#546b12"), ("#d49bbd", "#8e386a"),
                ("#80c9b9", "#17685a"), ("#b7a6e5", "#604399"))
-HEADER = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d  \w+\s+ (.*?): ")
+HEADER = re.compile(r"^(?:B(?:-?\d+|\?)\s+)?\d{4}-\d\d-\d\d \d\d:\d\d:\d\d  \w+\s+ (.*?): ")
 EXTRA = (
     ("pid", re.compile(r"\[\d+\]")),
     ("sql", re.compile(r"\b(?:SELECT|INSERT|UPDATE|DELETE|FROM|WHERE|JOIN|CREATE|ALTER|DROP)\b")),

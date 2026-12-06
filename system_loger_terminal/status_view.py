@@ -7,7 +7,7 @@ import threading
 from . import SystemStatus
 from .clipboard import copy_lines
 from .footer import draw_shortcuts
-from .journal import clean, read_context
+from .journal import clean, read_context, BOOT_WIDTH
 from .users import discover_users
 from . import graph_view
 from .LnavColors import spans
@@ -308,7 +308,7 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
             journal_bar = palette.get("namespace_active", palette["bar"]) if focus == "journal" else palette["bar"]
             fill(win, split, journal_bar)
             put(win, split, 0, ("[>] " if focus == "journal" else "    ") + "Journal | " + journal_note, journal_bar)
-            put(win, split+1, 0, "Date / Time          Level   Unit / Process: Message", curses.A_BOLD, journal_offset)
+            put(win, split+1, 0, "Boot".ljust(BOOT_WIDTH) + "Date / Time          Level   Unit / Process: Message", curses.A_BOLD, journal_offset)
             for y, entry in enumerate(journal_rows[journal_top:journal_top+journal_page], split+2):
                 index = journal_top+y-(split+2)
                 selected_row = index == journal_selected

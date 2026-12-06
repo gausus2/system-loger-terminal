@@ -10,7 +10,7 @@ import threading
 from . import Remote
 from .clipboard import copy_lines
 from .footer import draw_shortcuts
-from .journal import clean, parse_entry
+from .journal import clean, parse_entry, boot_labels, BOOT_WIDTH
 from .LogHighlight import classify_line
 
 def read_details(unit, journal, namespace='Default'):
@@ -23,10 +23,11 @@ def read_details(unit, journal, namespace='Default'):
     cmd = ["journalctl", "--no-pager", "--all", "--output=json", "--unit=" + unit]
     if namespace != "Default":
         cmd.append("--namespace=" + namespace)
+    labels = boot_labels(namespace)
     with Remote.stream(None, cmd, timeout=120) as (lines, state):
         for line in lines:
             try:
-                entry = parse_entry(json.loads(line))
+                entry = parse_entry(json.loads(line), labels)
                 rows.append((entry.line, entry.priority))
             except (ValueError, TypeError, KeyError, AttributeError, OverflowError, OSError):
                 continue
@@ -125,10 +126,14 @@ def show(win, palette, put, fill, syntax, cell_width, unit, namespace='Default')
                 base = palette.get(level, 0)
                 put(win, y, 0, line, base, offset)
                 for a, b, style in syntax(line):
+                    if journal and a < BOOT_WIDTH:
+                        continue
                     left = cell_width(line[:a])
                     right = left + cell_width(line[a:b])
                     if right > offset and left < offset+w-1:
                         put(win, y, max(0, left-offset), line[a:b], palette.get(style, base), max(0, offset-left))
+                if journal and offset < BOOT_WIDTH:
+                    put(win, y, 0, line[:BOOT_WIDTH], palette.get("success", 0), offset)
             if confirm is not None:
                 action = {"edit": "Edit", "full": "Full Edit", "restart": "Restart"}[confirm]
                 warning = "May interrupt service" if confirm == "restart" else "Modifies configuration"

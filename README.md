@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.56** — Escape Reset footer button.
+Version **0.1.57** — per-entry boot column.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,10 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.57
+
+- Journal rows include a green boot identifier before the timestamp (B0, B-1, B-2, etc.), resolved from each entry's `_BOOT_ID` using the selected namespace's `journalctl --list-boots`. Unknown or unavailable mappings are shown as B?, never guessed. Main journal, graph/status journal context and Unit Journal use the same labels. Copy and regex search include the boot prefix; selection marks retain their existing full-row color.
 
 ## 0.1.56
 

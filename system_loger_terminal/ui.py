@@ -9,7 +9,7 @@ import queue
 import threading
 import unicodedata
 from . import __version__, colors, status_view, unit_view, help_view, unit_picker
-from .journal import read_journal, counts, count_journal
+from .journal import read_journal, counts, count_journal, BOOT_WIDTH
 from .namespaces import discover_namespaces
 from .clipboard import copy_lines
 from .LnavColors import spans
@@ -43,7 +43,7 @@ TIME_OPTIONS = (
     ("Custom...", ""), ("Between...", ""),
 )
 
-HEADER = "Date / Time          Level   Unit / Process: Message"
+HEADER = "Boot".ljust(BOOT_WIDTH) + "Date / Time          Level   Unit / Process: Message"
 
 def clip(text, start, width):
     """Clip by terminal columns, including wide Unicode characters."""
@@ -114,12 +114,12 @@ def column_spans(line):
     """Compute syntax span terminal coordinates once per recently seen line."""
     if line.isascii():
         return tuple((a, b, tag, a, b) for a, b, tag in syntax(line)
-                     if not (a < 27 and b > 21))
+                     if not (a < BOOT_WIDTH or (a < BOOT_WIDTH+27 and b > BOOT_WIDTH+21)))
     positions = [0]
     for c in line:
         positions.append(positions[-1] + cell_width(c))
     return tuple((a, b, tag, positions[a], positions[b])
-                 for a, b, tag in syntax(line) if not (a < 27 and b > 21))
+                 for a, b, tag in syntax(line) if not (a < BOOT_WIDTH or (a < BOOT_WIDTH+27 and b > BOOT_WIDTH+21)))
 
 def paint_entry(win, y, row, palette, selected, offset, matches=(), flash=4, marked=False):
     line = row.line
@@ -138,7 +138,7 @@ def paint_entry(win, y, row, palette, selected, offset, matches=(), flash=4, mar
     # Urgent levels keep their distinct color; background marks only the level column.
     if row.priority < 3:
         put(win, y, 0, line, palette.get("zero"+str(row.priority), base) | selection, offset)
-        left = 21
+        left = BOOT_WIDTH+21
         if left+6 > offset:
             put(win, y, max(0, left-offset), line[left:left+6], base | (curses.A_UNDERLINE if selected else 0), max(0, offset-left))
     else:
@@ -151,6 +151,10 @@ def paint_entry(win, y, row, palette, selected, offset, matches=(), flash=4, mar
             continue
         attr = palette.get(tag, base) | selection
         put(win, y, max(0, left-offset), line[start:end], attr, max(0, offset-left))
+
+    # Boot identity has its own green foreground, separate from severity.
+    if offset < BOOT_WIDTH:
+        put(win, y, 0, line[:BOOT_WIDTH], palette.get("success", 0) | selection, offset)
 
     # Search marks take precedence over syntax coloring, only on matched text.
     for start, end in matches:
