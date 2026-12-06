@@ -1,8 +1,8 @@
 # System Loger Terminal
 
-Version **0.1.29** — severity navigation shortcuts.
+Version **0.1.30** — interactive service editing.
 
-An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
+An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
 ## Install
 
@@ -13,9 +13,15 @@ bash install.sh
 system-loger-terminal
 ```
 
-Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
+Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing invokes interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.30
+
+- Enter opens Unit Info as before. For service units, F3 Edit invokes `systemctl edit -- UNIT` and F4 Force Edit invokes `systemctl edit --force -- UNIT`, matching the GUI override actions. Neither is a full-file edit (`--full`).
+- Both require explicit y confirmation. Curses temporarily releases the terminal; sudo prompts and the system editor run interactively. Root users invoke systemctl directly. Passwords are not handled or stored by System Loger Terminal.
+- No automatic restart; systemctl may reload manager configuration after saving. Unit Info refreshes after the editor returns and reports its exit code.
 
 ## 0.1.29
 

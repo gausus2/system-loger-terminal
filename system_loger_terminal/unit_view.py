@@ -1,6 +1,10 @@
-"""Read-only unit status and journal, adapted from the GUI's Unit Info actions."""
+"""Unit status, journal and explicit service editing, adapted from the GUI."""
 import curses
 import json
+import os
+import re
+import shlex
+import subprocess
 import queue
 import threading
 from . import Remote
@@ -27,6 +31,50 @@ def read_details(unit, journal, namespace='Default'):
                 continue
     return rows, clean(state.get("stderr", "")) or f"{len(rows):,} entries"
 
+def editable_service(unit):
+    return bool(re.fullmatch(r"[A-Za-z0-9_:@.\\-]+\.service", unit or "")) and not unit.startswith("-")
+
+
+def edit_service(win, unit, force):
+    """Run the editor in the real terminal; sudo owns password handling."""
+    if not editable_service(unit):
+        return "Editing is available for service units only"
+    cmd = ["systemctl", "edit"]
+    if force:
+        cmd.append("--force")
+    cmd += ["--", unit]
+    if os.geteuid() != 0:
+        cmd.insert(0, "sudo")
+    # Save curses settings and restore normal terminal mode before invoking sudo.
+    curses.def_prog_mode()
+    curses.endwin()
+    try:
+        print("\n" + shlex.join(cmd), flush=True)
+        try:
+            rc = subprocess.call(cmd)
+        except KeyboardInterrupt:
+            rc = 130
+        except OSError as exc:
+            print(str(exc), flush=True)
+            rc = 1
+        if rc != 0:
+            print(f"Editor exited with code {rc}.", flush=True)
+            try:
+                input("Press Enter to return to System Loger Terminal...")
+            except (EOFError, KeyboardInterrupt):
+                pass
+        return f"Edit command exit: {rc} | No automatic restart"
+    finally:
+        curses.reset_prog_mode()
+        win.keypad(True)
+        win.clearok(True)
+        try:
+            curses.curs_set(0)
+        except curses.error:
+            pass
+        win.refresh()
+
+
 def show(win, palette, put, fill, syntax, cell_width, unit, namespace='Default'):
     """Open current unit status; F2 switches to all retained unit messages."""
     journal = False
@@ -35,6 +83,9 @@ def show(win, palette, put, fill, syntax, cell_width, unit, namespace='Default')
     results = queue.Queue()
     busy = False
     top = offset = 0
+    edit_allowed = editable_service(unit)
+    confirm = None
+    edit_note = ""
 
     def load():
         nonlocal busy, note, rows, top, offset
@@ -61,6 +112,9 @@ def show(win, palette, put, fill, syntax, cell_width, unit, namespace='Default')
                     busy = False
                     if journal:
                         top = len(rows)
+                    if edit_note:
+                        note = edit_note + " | " + note
+                        edit_note = ""
             h, w = win.getmaxyx()
             page = max(1, h-3)
             top = max(0, min(top, max(0, len(rows)-page)))
@@ -75,15 +129,35 @@ def show(win, palette, put, fill, syntax, cell_width, unit, namespace='Default')
                     right = left + cell_width(line[a:b])
                     if right > offset and left < offset+w-1:
                         put(win, y, max(0, left-offset), line[a:b], palette.get(style, base), max(0, offset-left))
-            put(win, h-2, 0, f"{note} | {top+1 if rows else 0}/{len(rows)}", curses.A_BOLD)
+            if confirm is not None:
+                action = "Force Edit" if confirm else "Edit"
+                put(win, h-2, 0, f"{action} {unit}? Modifies configuration. No restart. y/N", palette.get("warning", curses.A_BOLD))
+            else:
+                put(win, h-2, 0, f"{note} | {top+1 if rows else 0}/{len(rows)}", curses.A_BOLD)
             fill(win, h-1, palette["menu"])
-            put(win, h-1, 0, "F2 " + ("Unit Status" if journal else "Unit Journal") + "  F5 Copy all  F9 Refresh  Esc Back", palette["menu"])
+            footer = "F2 " + ("Unit Status" if journal else "Unit Journal")
+            if edit_allowed:
+                footer += "  F3 Edit  F4 Force Edit"
+            footer += "  F5 Copy all  F9 Refresh  Esc Back"
+            put(win, h-1, 0, footer, palette["menu"])
             win.refresh()
             win.timeout(200 if busy else -1)
             key = win.getch()
             win.timeout(-1)
+            if confirm is not None:
+                if key in (ord("y"), ord("Y")):
+                    force = confirm
+                    confirm = None
+                    edit_note = edit_service(win, unit, force)
+                    load()
+                elif key in (27, ord("n"), ord("N"), 10, 13, curses.KEY_ENTER):
+                    confirm = None
+                continue
             if key in (27, ord("q"), curses.KEY_F10):
                 return
+            if edit_allowed and not busy and key in (curses.KEY_F3, curses.KEY_F4):
+                confirm = key == curses.KEY_F4
+                continue
             if key == curses.KEY_F2 and not busy:
                 journal = not journal
                 load()
