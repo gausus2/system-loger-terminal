@@ -65,7 +65,7 @@ HELP = [
     "F6: Since / Between time selection",
     "Enter: Unit Info for current journal line",
     "Unit Info: F3 Edit / F4 Full Edit / F6 Restart (confirmation + sudo)",
-    "F1: Menu (Namespace / System Status / Help)",
+    "F1: Menu (Namespace / System Status / User Status / Help)",
     "Tab / s: open Namespace dropdown (Esc closes)",
     "F10 or q: quit",
     "Press any key to return",
@@ -772,16 +772,17 @@ def run(win):
             select_namespace(dropdown=True)
         elif key == curses.KEY_F1:
             follow = False
-            options = (("System Status",), ("Namespace",), ("Help",), ("Back",))
+            options = (("System Status",), ("User Status",), ("Namespace",), ("Help",), ("Back",))
             chosen = choice_menu(win, 0, palette, options, "F1 - Menu",
                                  curses.KEY_F1, "Enter Open | Esc Back")
-            if chosen == 0:
+            if chosen in (0, 1):
                 status_view.show(win, palette, put, fill, choice_menu, time_input, namespace,
                                  rows, selected, paint_entry,
-                                 lambda unit: unit_view.show(win, palette, put, fill, syntax, cell_width, unit, namespace))
-            elif chosen == 1:
-                select_namespace()
+                                 lambda unit: unit_view.show(win, palette, put, fill, syntax, cell_width, unit, namespace),
+                                 user_mode=(chosen == 1))
             elif chosen == 2:
+                select_namespace()
+            elif chosen == 3:
                 win.erase()
                 for y, line in enumerate(HELP):
                     put(win, y, 0, line)

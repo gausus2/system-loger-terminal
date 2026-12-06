@@ -8,10 +8,11 @@ from . import SystemStatus
 from .clipboard import copy_lines
 from .footer import draw_shortcuts
 from .journal import clean, read_context
+from .users import discover_users
 
 PERIOD_OPTIONS = tuple((label, value) for label, value in SystemStatus.PERIODS.items()) + (("Custom...", None),)
 
-def report_lines(data, period):
+def report_lines(data, period, user_mode=False, user_label='All users'):
     counts, repeated, senders, occurrences, timeline, skipped, notice, failed, targets = data
     levels = SystemStatus.LEVELS
     rows = []
@@ -45,7 +46,10 @@ def report_lines(data, period):
     for stamp in boots:
         line("Boot (approx.): " + datetime.datetime.fromtimestamp(stamp).strftime(fmt), "success")
     line()
-    line("CURRENT FAILED SYSTEM UNITS")
+    if user_mode:
+        line("USER: " + user_label + " (journal UID filter)")
+        line()
+    line("CURRENT FAILED USER UNITS" if user_mode else "CURRENT FAILED SYSTEM UNITS")
     for entry in (failed or "No failed units reported.").splitlines():
         line(entry, 3 if failed else None)
     line()
@@ -66,7 +70,7 @@ def report_lines(data, period):
     return rows
 
 def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
-         initial_rows=(), initial_selected=0, paint_entry=None, unit_info=None):
+         initial_rows=(), initial_selected=0, paint_entry=None, unit_info=None, user_mode=False):
     """Split report and journal context; return without changing the main view."""
     period_index = 2
     period = PERIOD_OPTIONS[period_index][0]
@@ -77,13 +81,16 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
     loading_context = False
     rows = []
     selected = top = offset = 0
-    journal_rows = initial_rows
-    journal_selected = initial_selected
+    title = "User Status" if user_mode else "System Status"
+    user_uid = None
+    user_label = "All users"
+    journal_rows = () if user_mode else initial_rows
+    journal_selected = 0 if user_mode else initial_selected
     journal_top = journal_offset = 0
     target_cursor = None
     focus = "status"
     note = ""
-    journal_note = "Current journal | Enter on report row to jump"
+    journal_note = "Enter on report row to jump" if user_mode else "Current journal | Enter on report row to jump"
     request_id = 0
     # Enable clicks in this split view only; restore main journal mouse mode on exit.
     mouse_enabled = False
@@ -101,10 +108,10 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
         busy = True
         note = "Scanning " + period + "..."
         rows, top, offset, selected = [], 0, 0, 0
-        selected_period, selected_custom = period, custom
+        selected_period, selected_custom, selected_uid = period, custom, user_uid
         def worker():
             try:
-                data = SystemStatus.scan(None, selected_period, namespace, selected_custom)
+                data = SystemStatus.scan(None, selected_period, namespace, selected_custom, user_mode, selected_uid)
                 result.put((data, None))
             except Exception as exc:
                 result.put((None, str(exc)))
@@ -121,7 +128,7 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
         request_id += 1
         generation = request_id
         # Reuse the main journal or previous context when the exact entry is present.
-        for candidates in (journal_rows, initial_rows):
+        for candidates in (journal_rows,) if user_mode else (journal_rows, initial_rows):
             found = next((i for i, row in enumerate(candidates) if row.cursor == cursor), None)
             if found is not None:
                 journal_rows, journal_selected = candidates, found
@@ -132,10 +139,11 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                 journal_note = "First occurrence | " + datetime.datetime.fromtimestamp(stamp/1e6).strftime("%Y-%m-%d %H:%M:%S")
                 return
         loading_context = True
+        selected_uid = user_uid
         journal_note = "Loading journal context..."
         def worker():
             try:
-                entries, index = read_context(cursor, namespace)
+                entries, index = read_context(cursor, namespace, user_mode=user_mode, user_uid=selected_uid)
                 context_result.put((generation, entries, index, cursor, stamp, None))
             except Exception as exc:
                 context_result.put((generation, None, None, cursor, stamp, str(exc)))
@@ -155,7 +163,7 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                         rows = [(clean(error), 3, None)]
                         note = "Scan failed"
                     else:
-                        rows = report_lines(data, period)
+                        rows = report_lines(data, period, user_mode, user_label)
                         note = "Ready"
             while True:
                 try:
@@ -198,7 +206,7 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                 journal_top = journal_selected-journal_page+1
             status_bar = palette.get("namespace_active", palette["bar"]) if focus == "status" else palette["bar"]
             fill(win, 0, status_bar)
-            put(win, 0, 0, ("[>] " if focus == "status" else "    ") + "System Status | " + namespace + " | " + period + " | " + note, status_bar)
+            put(win, 0, 0, ("[>] " if focus == "status" else "    ") + title + " | " + namespace + " | " + (user_label + " | " if user_mode else "") + period + " | " + note, status_bar)
             for y, (line, level, target) in enumerate(rows[top:top+page], 1):
                 index = top+y-1
                 attr = palette.get(level, 0)
@@ -222,7 +230,7 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                     put(win, y, 0, entry.line, palette.get(entry.priority, 0), journal_offset)
             put(win, h-2, 0, f"Focus: {focus} | Mouse: {'ON' if mouse_enabled else 'OFF'} | Status {selected+1 if rows else 0}/{len(rows)} | Journal {journal_selected+1 if journal_rows else 0}/{len(journal_rows)}", curses.A_BOLD)
             draw_shortcuts(win, h-1, palette, put, fill,
-                           [("F2", "Period"), ("F5", "Copy"), ("F9", "Scan"), ("Tab", "Focus"), ("Enter", "Jump/Unit"), ("m", "Mouse"), ("Esc", "Back")])
+                           [("F2", "Period")] + ([("F3", "User")] if user_mode else []) + [("F5", "Copy"), ("F9", "Scan"), ("Tab", "Focus"), ("Enter", "Jump" if user_mode else "Jump/Unit"), ("m", "Mouse"), ("Esc", "Back")])
             win.refresh()
             win.timeout(200 if busy or loading_context else -1)
             key = win.getch()
@@ -240,13 +248,13 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
             elif key in (10, 13, curses.KEY_ENTER):
                 if focus == "status":
                     jump_to(selected)
-                elif unit_info and journal_rows and journal_rows[journal_selected].unit:
+                elif not user_mode and unit_info and journal_rows and journal_rows[journal_selected].unit:
                     unit_info(journal_rows[journal_selected].unit)
                 else:
-                    journal_note = "No systemd unit associated with this entry"
+                    journal_note = "User unit actions not available" if user_mode else "No systemd unit associated with this entry"
             elif key == curses.KEY_F2 and not busy:
                 chosen = choice_menu(win, period_index, palette, PERIOD_OPTIONS,
-                                     "System Status - Period", curses.KEY_F2, "Select scan period")
+                                     title + " - Period", curses.KEY_F2, "Select scan period")
                 if chosen is not None:
                     label = PERIOD_OPTIONS[chosen][0]
                     if label == "Custom...":
@@ -260,6 +268,21 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                     else:
                         period, custom = label, None
                     period_index = chosen
+                    start_scan()
+            elif key == curses.KEY_F3 and user_mode and not busy:
+                accounts = discover_users(None, namespace)
+                options = [("All users", None)] + [(f"{name} ({uid})", uid) for uid, name in accounts.items()]
+                current = next((i for i, (_, uid) in enumerate(options) if uid == user_uid), 0)
+                chosen = choice_menu(win, current, palette, options, "User Status - User",
+                                     curses.KEY_F3, "Select journal UID")
+                if chosen is not None:
+                    user_label, user_uid = options[chosen]
+                    request_id += 1
+                    loading_context = False
+                    journal_rows = ()
+                    journal_selected = journal_top = journal_offset = 0
+                    target_cursor = None
+                    journal_note = "Enter on report row to jump"
                     start_scan()
             elif key in (curses.KEY_F9, ord("r")):
                 start_scan()

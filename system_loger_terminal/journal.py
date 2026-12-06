@@ -66,9 +66,13 @@ def counts(rows):
     tally = Counter(row.priority for row in rows)
     return tuple(tally[p] for p in range(6))
 
-def read_context(cursor, namespace='Default', radius=100):
+def read_context(cursor, namespace='Default', radius=100, user_mode=False, user_uid=None):
     """Bounded journal context around an exact entry, in chronological order."""
-    cmd = ["journalctl", "--system", "--no-pager", "--all", "--output=json"]
+    cmd = ["journalctl", "--no-pager", "--all", "--output=json"]
+    if not user_mode:
+        cmd.append("--system")
+    if user_mode and user_uid is not None:
+        cmd.append("_UID=" + str(user_uid))
     if namespace != "Default":
         cmd.append("--namespace=" + namespace)
     def collect(reverse):

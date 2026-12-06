@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.36** — mouse focus in split System Status.
+Version **0.1.37** — User Status.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,12 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.37
+
+- F1 Menu > User Status shares the split report/journal view with System Status. F3 User selects All users or a specific UID, with accounts discovered from passwd, loginctl and the accessible journal, regular users first as in the GUI.
+- User scans include accessible journal records (not only system records), optionally filtered by `_UID`. Failed user units are checked only for the current login UID, matching GUI behavior. Period, counts, timelines, source/message summaries and exact cursor jumps reuse the existing implementation.
+- User journal context follows the selected UID and namespace. User unit editing/restart is not enabled; system service actions remain in System Status/main journal. Main journal is unchanged on exit.
 
 ## 0.1.36
 
