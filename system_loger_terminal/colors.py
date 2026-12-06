@@ -61,7 +61,11 @@ def init():
     result[6] = curses.A_NORMAL
     result[7] = curses.A_DIM
     result["bar"] = pair(7, 4, curses.A_REVERSE) | curses.A_BOLD
-    result["function_key"] = pair(7, 4, curses.A_REVERSE) | curses.A_BOLD
+    # Midnight Commander-inspired function bar (separate from popup menus).
+    footer_bg = nearest("#303030", curses.COLOR_BLACK)
+    result["function_key"] = pair(nearest("#e8c46d", curses.COLOR_YELLOW), footer_bg, curses.A_BOLD)
+    result["function_label"] = pair(nearest("#c0c0c0", curses.COLOR_WHITE), footer_bg)
+    result["function_alt"] = pair(nearest("#c0c0c0", curses.COLOR_WHITE), nearest("#383838", curses.COLOR_BLACK))
     # Log key=value field names must not inherit the function-key background.
     result["key"] = curses.A_NORMAL
     result["menu"] = pair(0, 6, curses.A_REVERSE)
