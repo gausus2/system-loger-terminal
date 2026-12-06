@@ -334,13 +334,13 @@ def run(win):
     count_request = None
     count_results = queue.Queue()
     totals = (0,) * 6
-    line_mode = 5  # Last 1000, as in earlier versions.
+    line_mode = 6  # All lines for the selected boot.
     level_mode = 0  # All priorities.
     exact_mode = False  # F3 threshold and F4 exact are mutually exclusive.
     time_mode = (0, "", "", "All")
     namespace = "Default"
     units = ()
-    boot = "All"
+    boot = "0"
     follow = False
     next_refresh = 0.0
     follow_checked = ''

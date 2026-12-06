@@ -35,7 +35,7 @@ SECTIONS = (
     )),
     ("FUNCTION KEYS", (
         ("F1", "Main menu"),
-        ("F2", "First / Last / All entries"),
+        ("F2", "First / Last / All (default All)"),
         ("F3", "Priority threshold; INFO/DEBUG exact"),
         ("F4", "Exact priority filter; All clears"),
         ("F5", "Copy selection"),
@@ -49,7 +49,7 @@ SECTIONS = (
         ("Shift+S", "System Status"),
         ("Shift+Y", "User Status"),
         ("Shift+U", "Select units (search / multi-select)"),
-        ("Shift+B", "Boot filter: All / 0 / -1 / -2 / -3"),
+        ("Shift+B", "Boot: All / 0 / -1 / -2 / -3 (default 0)"),
         ("Shift+G", "Journal graph / report toggle"),
         ("Graph: arrows", "Select interval / severity"),
         ("Graph: Enter", "Jump to matching journal entry"),

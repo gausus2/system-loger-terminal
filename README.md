@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.53** — boot selection.
+Version **0.1.54** — current-boot startup defaults.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,10 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.54
+
+- Startup defaults: All lines, Boot 0 (current boot), All levels, Time All. Default namespace, all units and Follow OFF are unchanged. All lines loads the entire matching current-boot journal into memory; choose Last N for large journals or slower hosts.
 
 ## 0.1.53
 
