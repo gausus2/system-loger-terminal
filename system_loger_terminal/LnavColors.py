@@ -36,7 +36,7 @@ EXTRA = (
         r"(?![\w-]|[.,]\d)", re.IGNORECASE)),
 )
 
-def spans(line):
+def spans(line, sender_bounds=None):
     occupied = bytearray(len(line))
     result = []
     def add(start, end, tag):
@@ -46,11 +46,14 @@ def spans(line):
     for start, end, tag in highlight_spans(line):
         add(start, end, tag)
     header = HEADER.match(line)
-    if header:
-        for token in re.finditer(r"[\w.@-]+", header.group(1)):
+    if sender_bounds is None and header:
+        sender_bounds = header.span(1)
+    if sender_bounds is not None:
+        begin, end = sender_bounds
+        for token in re.finditer(r"[\w.@-]+", line[begin:end]):
             if token.group().isdigit():
                 continue
-            start = header.start(1) + token.start()
+            start = begin + token.start()
             index = zlib.crc32(token.group().encode()) % len(IDENTIFIERS)
             add(start, start + len(token.group()), "id" + str(index))
     for tag, pattern in EXTRA:

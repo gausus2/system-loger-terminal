@@ -54,7 +54,7 @@ def init():
     result["zero2"] = pair(nearest("#ff69da", 5)) | curses.A_BOLD
     result[0] = pair(7, nearest("#a00020", 1), curses.A_REVERSE) | curses.A_BOLD
     result[1] = pair(7, nearest("#802080", 5), curses.A_REVERSE) | curses.A_BOLD
-    result[2] = result["zero2"]
+    result[2] = pair(7, nearest("#94365d", 5), curses.A_REVERSE) | curses.A_BOLD
     result[3] = result["error"] | curses.A_BOLD
     result[4] = result["warning"]
     result[5] = pair(nearest("#81c7ce", 6))

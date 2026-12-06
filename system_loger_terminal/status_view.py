@@ -14,7 +14,7 @@ from functools import lru_cache
 import unicodedata
 
 @lru_cache(maxsize=512)
-def report_spans(text):
+def report_spans(text, sender_end=None):
     """Cache terminal coordinates of the journal syntax spans."""
     positions = None
     if not text.isascii():
@@ -23,7 +23,7 @@ def report_spans(text):
             positions.append(positions[-1] + (0 if unicodedata.combining(char) else
                              2 if unicodedata.east_asian_width(char) in ("W", "F") else 1))
     return tuple((a, b, tag, a if positions is None else positions[a],
-                  b if positions is None else positions[b]) for a, b, tag in spans(text))
+                  b if positions is None else positions[b]) for a, b, tag in spans(text, (0, sender_end) if sender_end is not None else None))
 
 
 PERIOD_OPTIONS = tuple((label, value) for label, value in SystemStatus.PERIODS.items()) + (("Custom...", None),)
@@ -225,29 +225,48 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
             put(win, 0, 0, ("[>] " if focus == "status" else "    ") + title + " | " + namespace + " | " + (user_label + " | " if user_mode else "") + period + " | " + note, status_bar)
             for y, (line, level, target) in enumerate(rows[top:top+page], 1):
                 index = top+y-1
-                attr = palette.get(level, 0)
-                if line.startswith(("JOURNAL ", "CURRENT FAILED ", "TOP 20 ", "TOP 30 ")):
-                    attr |= curses.A_BOLD
-                if selected == index:
-                    attr |= curses.A_REVERSE
-                    fill(win, y, curses.A_REVERSE)
+                selection = curses.A_REVERSE if selected == index else 0
                 prefix = "> " if target else "  "
                 text = prefix + line
+                urgent = isinstance(level, int) and level < 3
+                base = palette.get("zero"+str(level), 0) if urgent else palette.get(level, 0)
+                attr = base | selection
+                if line.startswith(("JOURNAL ", "CURRENT FAILED ", "TOP 20 ", "TOP 30 ")):
+                    attr |= curses.A_BOLD
+                if selection:
+                    fill(win, y, selection)
+                # Protect the priority label and count from generic syntax rules.
+                summary = re.fullmatch(r"(EMERG|ALERT|CRIT|ERROR|WARN|NOTICE|INFO|DEBUG)\s+([\d,]+)", line)
+                match = re.match(r"^\s*\d[\d,]*\s+(EMERG|ALERT|CRIT|ERROR|WARN|NOTICE|INFO|DEBUG)\s+", line)
+                if summary and urgent:
+                    attr = palette.get(level, base) | (curses.A_UNDERLINE if selection else 0)
                 put(win, y, 0, text, attr, offset)
-                # Keep counts and severity labels authoritative; color the
-                # source/message portion using exactly the journal lexer.
-                match = re.match(r"^\s*\d[\d,]*\s+(?:EMERG|ALERT|CRIT|ERROR|WARN|NOTICE|INFO|DEBUG)\s+", line)
-                if match and target:
+                if match:
+                    if urgent:
+                        left = len(prefix) + match.start(1)
+                        right = len(prefix) + match.end(1)
+                        if right > offset:
+                            put(win, y, max(0, left-offset), text[left:right],
+                                palette.get(level, base) | (curses.A_UNDERLINE if selection else 0),
+                                max(0, offset-left))
                     start = len(prefix) + match.end()
-                    selection = curses.A_REVERSE if selected == index else 0
-                    for a, b, tag, left, right in report_spans(text[start:]):
-                        left += start
-                        right += start
-                        if right <= offset or left >= offset+w-1:
-                            continue
-                        put(win, y, max(0, left-offset), text[start+a:start+b],
-                            palette.get(tag, palette.get(level, 0)) | selection,
-                            max(0, offset-left))
+                    body = text[start:]
+                    sender_end = body.find(": ")
+                    if sender_end < 0:
+                        sender_end = len(body)
+                elif not summary:
+                    start = len(prefix)
+                    body = line
+                    sender_end = None
+                else:
+                    continue
+                for a, b, tag, left, right in report_spans(body, sender_end):
+                    left += start
+                    right += start
+                    if right <= offset or left >= offset+w-1:
+                        continue
+                    put(win, y, max(0, left-offset), body[a:b],
+                        palette.get(tag, base) | selection, max(0, offset-left))
             journal_bar = palette.get("namespace_active", palette["bar"]) if focus == "journal" else palette["bar"]
             fill(win, split, journal_bar)
             put(win, split, 0, ("[>] " if focus == "journal" else "    ") + "Journal | " + journal_note, journal_bar)

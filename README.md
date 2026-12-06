@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.38** — journal syntax colors in status reports.
+Version **0.1.39** — consistent status identifiers and urgent priorities.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,11 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.39
+
+- System Status and User Status use the journal's deterministic sender/unit colors and timestamp syntax, including First/Last occurrence rows. Syntax highlighting is independent of whether a row has a jump target.
+- EMERG, ALERT and CRIT use distinct red, purple and rose backgrounds on priority labels (also in the journal); priority summary rows use the same colors, including zero counts. Other severity colors remain unchanged. No continuous blinking or timer overhead.
 
 ## 0.1.38
 
