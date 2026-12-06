@@ -563,7 +563,8 @@ def run(win):
                     if partial:
                         fill(win, y, 0)
                     paint_entry(win, y, rows[index], palette, index == selected, offset, hits.get(index, ()), flash, index in marked)
-            status = f"Line {selected+1 if rows else 0:,}/{len(rows):,} | "
+            mode_label = "CONTEXT" if status_context else LINE_OPTIONS[line_mode][0].split()[0].upper()
+            status = f"{mode_label} Line {selected+1 if rows else 0:,}/{len(rows):,} | "
             if marked:
                 status = f"Marked: {len(marked):,} | " + status
             status_y = footer_y-status_rows
