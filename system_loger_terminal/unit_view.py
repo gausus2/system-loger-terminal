@@ -35,13 +35,13 @@ def editable_service(unit):
     return bool(re.fullmatch(r"[A-Za-z0-9_:@.\\-]+\.service", unit or "")) and not unit.startswith("-")
 
 
-def edit_service(win, unit, force):
+def edit_service(win, unit, full):
     """Run the editor in the real terminal; sudo owns password handling."""
     if not editable_service(unit):
         return "Editing is available for service units only"
     cmd = ["systemctl", "edit"]
-    if force:
-        cmd.append("--force")
+    if full:
+        cmd.append("--full")
     cmd += ["--", unit]
     if os.geteuid() != 0:
         cmd.insert(0, "sudo")
@@ -130,14 +130,14 @@ def show(win, palette, put, fill, syntax, cell_width, unit, namespace='Default')
                     if right > offset and left < offset+w-1:
                         put(win, y, max(0, left-offset), line[a:b], palette.get(style, base), max(0, offset-left))
             if confirm is not None:
-                action = "Force Edit" if confirm else "Edit"
+                action = "Full Edit" if confirm else "Edit"
                 put(win, h-2, 0, f"{action} {unit}? Modifies configuration. No restart. y/N", palette.get("warning", curses.A_BOLD))
             else:
                 put(win, h-2, 0, f"{note} | {top+1 if rows else 0}/{len(rows)}", curses.A_BOLD)
             fill(win, h-1, palette["menu"])
             footer = "F2 " + ("Unit Status" if journal else "Unit Journal")
             if edit_allowed:
-                footer += "  F3 Edit  F4 Force Edit"
+                footer += "  F3 Edit  F4 Full Edit"
             footer += "  F5 Copy all  F9 Refresh  Esc Back"
             put(win, h-1, 0, footer, palette["menu"])
             win.refresh()
@@ -146,9 +146,9 @@ def show(win, palette, put, fill, syntax, cell_width, unit, namespace='Default')
             win.timeout(-1)
             if confirm is not None:
                 if key in (ord("y"), ord("Y")):
-                    force = confirm
+                    full = confirm
                     confirm = None
-                    edit_note = edit_service(win, unit, force)
+                    edit_note = edit_service(win, unit, full)
                     load()
                 elif key in (27, ord("n"), ord("N"), 10, 13, curses.KEY_ENTER):
                     confirm = None

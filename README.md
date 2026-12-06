@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.30** — interactive service editing.
+Version **0.1.31** — full service unit editing.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,11 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing invokes interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.31
+
+- F4 Full Edit uses `systemctl edit --full -- UNIT` instead of `--force`. This edits the complete unit file (a local replacement for vendor units), not a drop-in. Existing drop-ins remain in effect.
+- F3 Edit retains the normal drop-in editor. Interactive sudo, confirmation and no automatic restart are unchanged. Help and footer use the accurate Full Edit label.
 
 ## 0.1.30
 
