@@ -6,6 +6,7 @@ import re
 import threading
 from . import SystemStatus
 from .clipboard import copy_lines
+from .footer import draw_shortcuts
 from .journal import clean
 
 PERIOD_OPTIONS = tuple((label, value) for label, value in SystemStatus.PERIODS.items()) + (("Custom...", None),)
@@ -119,8 +120,8 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default'):
                     attr |= curses.A_BOLD
                 put(win, y, 0, line, attr, offset)
             put(win, h-2, 0, f"{note} | {top+1 if rows else 0}/{len(rows)}", curses.A_BOLD)
-            fill(win, h-1, palette["menu"])
-            put(win, h-1, 0, "F2 Period  F5 Copy all  F9 Scan  Esc Back", palette["menu"])
+            draw_shortcuts(win, h-1, palette, put, fill,
+                           [("F2", "Period"), ("F5", "Copy all"), ("F9", "Scan"), ("Esc", "Back")])
             win.refresh()
             win.timeout(200 if busy else -1)
             key = win.getch()

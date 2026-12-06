@@ -9,6 +9,7 @@ import queue
 import threading
 from . import Remote
 from .clipboard import copy_lines
+from .footer import draw_shortcuts
 from .journal import clean, parse_entry
 from .LogHighlight import classify_line
 
@@ -134,12 +135,11 @@ def show(win, palette, put, fill, syntax, cell_width, unit, namespace='Default')
                 put(win, h-2, 0, f"{action} {unit}? Modifies configuration. No restart. y/N", palette.get("warning", curses.A_BOLD))
             else:
                 put(win, h-2, 0, f"{note} | {top+1 if rows else 0}/{len(rows)}", curses.A_BOLD)
-            fill(win, h-1, palette["menu"])
-            footer = "F2 " + ("Unit Status" if journal else "Unit Journal")
+            shortcuts = [("F2", "Unit Status" if journal else "Unit Journal")]
             if edit_allowed:
-                footer += "  F3 Edit  F4 Full Edit"
-            footer += "  F5 Copy all  F9 Refresh  Esc Back"
-            put(win, h-1, 0, footer, palette["menu"])
+                shortcuts.extend([("F3", "Edit"), ("F4", "Full Edit")])
+            shortcuts.extend([("F5", "Copy all"), ("F9", "Refresh"), ("Esc", "Back")])
+            draw_shortcuts(win, h-1, palette, put, fill, shortcuts)
             win.refresh()
             win.timeout(200 if busy else -1)
             key = win.getch()
