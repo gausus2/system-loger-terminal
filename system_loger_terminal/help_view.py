@@ -24,7 +24,7 @@ SECTIONS = (
         ("f / F", "Next / previous match (wrap)"),
         ("Space", "Toggle line mark"),
         ("Shift+Up/Down", "Mark range"),
-        ("Esc", "Clear marks, then search"),
+        ("Esc", "Clear marks, search, then unit filter"),
         ("F5 / c", "Copy complete marked lines"),
     )),
     ("MOUSE & CLIPBOARD", (

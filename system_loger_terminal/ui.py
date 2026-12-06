@@ -955,10 +955,13 @@ def run(win):
             if marked or copy_note:
                 marked.clear()
                 copy_note = ""
-            else:
+            elif query or pattern is not None or search_note:
                 query, pattern, search_note = "", None, ""
                 flash_until = 0.0
                 index_search()
+            elif units:
+                follow = False
+                refresh(requested_units=())
         elif key == curses.KEY_F8:
             if follow:
                 follow = False
