@@ -36,13 +36,12 @@ def editable_service(unit):
     return bool(re.fullmatch(r"[A-Za-z0-9_:@.\\-]+\.service", unit or "")) and not unit.startswith("-")
 
 
-def edit_service(win, unit, full):
-    """Run the editor in the real terminal; sudo owns password handling."""
+def service_action(win, unit, action):
+    """Run an explicit service action interactively; sudo handles authentication."""
     if not editable_service(unit):
-        return "Editing is available for service units only"
-    cmd = ["systemctl", "edit"]
-    if full:
-        cmd.append("--full")
+        return "Action available for service units only"
+    commands = {"edit": ["edit"], "full": ["edit", "--full"], "restart": ["restart"]}
+    cmd = ["systemctl"] + commands[action]
     cmd += ["--", unit]
     if os.geteuid() != 0:
         cmd.insert(0, "sudo")
@@ -59,12 +58,12 @@ def edit_service(win, unit, full):
             print(str(exc), flush=True)
             rc = 1
         if rc != 0:
-            print(f"Editor exited with code {rc}.", flush=True)
+            print(f"Command exited with code {rc}.", flush=True)
             try:
                 input("Press Enter to return to System Loger Terminal...")
             except (EOFError, KeyboardInterrupt):
                 pass
-        return f"Edit command exit: {rc} | No automatic restart"
+        return f"{action.capitalize()} command exit: {rc}"
     finally:
         curses.reset_prog_mode()
         win.keypad(True)
@@ -131,14 +130,18 @@ def show(win, palette, put, fill, syntax, cell_width, unit, namespace='Default')
                     if right > offset and left < offset+w-1:
                         put(win, y, max(0, left-offset), line[a:b], palette.get(style, base), max(0, offset-left))
             if confirm is not None:
-                action = "Full Edit" if confirm else "Edit"
-                put(win, h-2, 0, f"{action} {unit}? Modifies configuration. No restart. y/N", palette.get("warning", curses.A_BOLD))
+                action = {"edit": "Edit", "full": "Full Edit", "restart": "Restart"}[confirm]
+                warning = "May interrupt service" if confirm == "restart" else "Modifies configuration"
+                put(win, h-2, 0, f"{action} {unit}? {warning}. y/N", palette.get("warning", curses.A_BOLD))
             else:
                 put(win, h-2, 0, f"{note} | {top+1 if rows else 0}/{len(rows)}", curses.A_BOLD)
             shortcuts = [("F2", "Unit Status" if journal else "Unit Journal")]
             if edit_allowed:
                 shortcuts.extend([("F3", "Edit"), ("F4", "Full Edit")])
-            shortcuts.extend([("F5", "Copy all"), ("F9", "Refresh"), ("Esc", "Back")])
+            shortcuts.append(("F5", "Copy all"))
+            if edit_allowed:
+                shortcuts.append(("F6", "Restart Unit"))
+            shortcuts.extend([("F9", "Refresh"), ("Esc", "Back")])
             draw_shortcuts(win, h-1, palette, put, fill, shortcuts)
             win.refresh()
             win.timeout(200 if busy else -1)
@@ -146,17 +149,17 @@ def show(win, palette, put, fill, syntax, cell_width, unit, namespace='Default')
             win.timeout(-1)
             if confirm is not None:
                 if key in (ord("y"), ord("Y")):
-                    full = confirm
+                    action = confirm
                     confirm = None
-                    edit_note = edit_service(win, unit, full)
+                    edit_note = service_action(win, unit, action)
                     load()
                 elif key in (27, ord("n"), ord("N"), 10, 13, curses.KEY_ENTER):
                     confirm = None
                 continue
             if key in (27, ord("q"), curses.KEY_F10):
                 return
-            if edit_allowed and not busy and key in (curses.KEY_F3, curses.KEY_F4):
-                confirm = key == curses.KEY_F4
+            if edit_allowed and not busy and key in (curses.KEY_F3, curses.KEY_F4, curses.KEY_F6):
+                confirm = {curses.KEY_F3: "edit", curses.KEY_F4: "full", curses.KEY_F6: "restart"}[key]
                 continue
             if key == curses.KEY_F2 and not busy:
                 journal = not journal

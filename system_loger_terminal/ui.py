@@ -64,7 +64,7 @@ HELP = [
     "F9 or r: refresh",
     "F6: Since / Between time selection",
     "Enter: Unit Info for current journal line",
-    "Unit Info: F3 Edit / F4 Full Edit (services; confirmation + sudo)",
+    "Unit Info: F3 Edit / F4 Full Edit / F6 Restart (confirmation + sudo)",
     "F1: Menu (Namespace / System Status / Help)",
     "Tab / s: open Namespace dropdown (Esc closes)",
     "F10 or q: quit",
