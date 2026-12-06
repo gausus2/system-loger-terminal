@@ -588,7 +588,7 @@ def run(win):
             x = namespace_end
             shortcuts = (("S", "System Status"), ("Y", "User Status"), ("U", "Unit"), ("B", "Boot: "+boot), ("G", "Graph"))
             if w-x < 100:
-                shortcuts = (("S", "System"), ("Y", "User"), ("U", "Unit"), ("G", "Graph"))
+                shortcuts = (("S", "System"), ("Y", "User"), ("U", "Unit"), ("B", "Boot: "+boot), ("G", "Graph"))
             if w-x < 58:
                 shortcuts = (("S", ""), ("Y", ""), ("U", ""), ("B", boot), ("G", ""))
             for shortcut, label in shortcuts:
