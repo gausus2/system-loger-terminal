@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.35** — fix reverse journal context query.
+Version **0.1.36** — mouse focus in split System Status.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,12 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.36
+
+- System Status enables mouse capture while the split view is open and restores the original mouse mask on exit. Click either pane (including its title) to focus it; clicking a jumpable report row still jumps to its exact journal entry. Mouse wheel focuses and scrolls the pane under the pointer.
+- Active pane title is green with black text; inactive title remains blue. Tab still switches focus. Press m to toggle mouse capture for native text selection, or use Shift+drag where supported by the terminal.
+- Main journal mouse defaults and cursor lookup behavior are unchanged.
 
 ## 0.1.35
 

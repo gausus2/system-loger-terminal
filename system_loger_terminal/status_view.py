@@ -85,6 +85,14 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
     note = ""
     journal_note = "Current journal | Enter on report row to jump"
     request_id = 0
+    # Enable clicks in this split view only; restore main journal mouse mode on exit.
+    mouse_enabled = False
+    previous_mouse = None
+    try:
+        available, previous_mouse = curses.mousemask(curses.ALL_MOUSE_EVENTS)
+        mouse_enabled = bool(available)
+    except curses.error:
+        pass
 
     def start_scan():
         nonlocal busy, note, rows, top, offset, selected
@@ -188,8 +196,9 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                 journal_top = journal_selected
             elif journal_selected >= journal_top+journal_page:
                 journal_top = journal_selected-journal_page+1
-            fill(win, 0, palette["bar"])
-            put(win, 0, 0, ("[>] " if focus == "status" else "    ") + "System Status | " + namespace + " | " + period + " | " + note, palette["bar"])
+            status_bar = palette.get("namespace_active", palette["bar"]) if focus == "status" else palette["bar"]
+            fill(win, 0, status_bar)
+            put(win, 0, 0, ("[>] " if focus == "status" else "    ") + "System Status | " + namespace + " | " + period + " | " + note, status_bar)
             for y, (line, level, target) in enumerate(rows[top:top+page], 1):
                 index = top+y-1
                 attr = palette.get(level, 0)
@@ -199,8 +208,9 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                     attr |= curses.A_REVERSE
                     fill(win, y, curses.A_REVERSE)
                 put(win, y, 0, ("> " if target else "  ") + line, attr, offset)
-            fill(win, split, palette["bar"])
-            put(win, split, 0, ("[>] " if focus == "journal" else "    ") + "Journal | " + journal_note, palette["bar"])
+            journal_bar = palette.get("namespace_active", palette["bar"]) if focus == "journal" else palette["bar"]
+            fill(win, split, journal_bar)
+            put(win, split, 0, ("[>] " if focus == "journal" else "    ") + "Journal | " + journal_note, journal_bar)
             put(win, split+1, 0, "Date / Time          Level   Unit / Process: Message", curses.A_BOLD, journal_offset)
             for y, entry in enumerate(journal_rows[journal_top:journal_top+journal_page], split+2):
                 index = journal_top+y-(split+2)
@@ -210,16 +220,22 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                     paint_entry(win, y, entry, palette, selected_row, journal_offset, marked=marked)
                 else:
                     put(win, y, 0, entry.line, palette.get(entry.priority, 0), journal_offset)
-            put(win, h-2, 0, f"Focus: {focus} | Status {selected+1 if rows else 0}/{len(rows)} | Journal {journal_selected+1 if journal_rows else 0}/{len(journal_rows)}", curses.A_BOLD)
+            put(win, h-2, 0, f"Focus: {focus} | Mouse: {'ON' if mouse_enabled else 'OFF'} | Status {selected+1 if rows else 0}/{len(rows)} | Journal {journal_selected+1 if journal_rows else 0}/{len(journal_rows)}", curses.A_BOLD)
             draw_shortcuts(win, h-1, palette, put, fill,
-                           [("F2", "Period"), ("F5", "Copy"), ("F9", "Scan"), ("Tab", "Focus"), ("Enter", "Jump/Unit"), ("Esc", "Back")])
+                           [("F2", "Period"), ("F5", "Copy"), ("F9", "Scan"), ("Tab", "Focus"), ("Enter", "Jump/Unit"), ("m", "Mouse"), ("Esc", "Back")])
             win.refresh()
             win.timeout(200 if busy or loading_context else -1)
             key = win.getch()
             win.timeout(-1)
             if key in (27, ord("q"), curses.KEY_F1):
                 return
-            if key == 9:
+            if key == ord("m"):
+                try:
+                    available, _ = curses.mousemask(0 if mouse_enabled else curses.ALL_MOUSE_EVENTS)
+                    mouse_enabled = bool(available)
+                except curses.error:
+                    pass
+            elif key == 9:
                 focus = "journal" if focus == "status" else "status"
             elif key in (10, 13, curses.KEY_ENTER):
                 if focus == "status":
@@ -272,20 +288,30 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                 try:
                     _, mx, my, _, buttons = curses.getmouse()
                     if buttons & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED):
-                        if 1 <= my < split and top+my-1 < len(rows):
+                        if 0 <= my < split:
                             focus = "status"
-                            selected = top+my-1
-                            jump_to(selected)
-                        elif split+2 <= my < h-2 and journal_top+my-split-2 < len(journal_rows):
+                            if 1 <= my and top+my-1 < len(rows):
+                                selected = top+my-1
+                                if rows[selected][2]:
+                                    jump_to(selected)
+                        elif split <= my < h-2:
                             focus = "journal"
-                            journal_selected = journal_top+my-split-2
+                            if split+2 <= my and journal_top+my-split-2 < len(journal_rows):
+                                journal_selected = journal_top+my-split-2
                     elif buttons & (getattr(curses, "BUTTON4_PRESSED", 0) | getattr(curses, "BUTTON5_PRESSED", 0)):
                         delta = -3 if buttons & getattr(curses, "BUTTON4_PRESSED", 0) else 3
                         if my < split:
+                            focus = "status"
                             selected += delta
-                        else:
+                        elif my < h-2:
+                            focus = "journal"
                             journal_selected += delta
                 except curses.error:
                     pass
     finally:
         win.timeout(-1)
+        if previous_mouse is not None:
+            try:
+                curses.mousemask(previous_mouse)
+            except curses.error:
+                pass

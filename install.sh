@@ -10,4 +10,4 @@ fi
 install -d /usr/local/lib/system-loger-terminal/system_loger_terminal
 install -m 644 system_loger_terminal/*.py /usr/local/lib/system-loger-terminal/system_loger_terminal/
 install -m 755 launcher /usr/local/bin/system-loger-terminal
-echo "Installed System Loger Terminal 0.1.35"
+echo "Installed System Loger Terminal 0.1.36"
