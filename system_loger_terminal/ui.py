@@ -5,9 +5,11 @@ import re
 import time
 import bisect
 import socket
+import queue
+import threading
 import unicodedata
 from . import __version__, colors, status_view, unit_view
-from .journal import read_journal, counts
+from .journal import read_journal, counts, count_journal
 from .namespaces import discover_namespaces
 from .clipboard import copy_lines
 from .LnavColors import spans
@@ -340,6 +342,12 @@ def run(win):
     rows, selected, top, offset = [], 0, 0, 0
     notice = ""
     status_context = ""
+    total_entries = None
+    count_pending = False
+    count_generation = 0
+    count_worker = None
+    count_request = None
+    count_results = queue.Queue()
     totals = (0,) * 6
     line_mode = 5  # Last 1000, as in earlier versions.
     level_mode = 0  # All priorities.
@@ -363,6 +371,42 @@ def run(win):
     range_anchor = None
     range_base = set()
     copy_note = ""
+
+    def request_count(count, priority, active_time, active_namespace, loaded):
+        nonlocal count_generation, total_entries, count_pending, count_request
+        count_generation += 1
+        total_entries = None
+        count_request = None
+        count_pending = False
+        if count is None or loaded < count:
+            # No line limit was reached, so the loaded records are the total.
+            total_entries = loaded
+        else:
+            count_request = (count_generation, priority, active_time[1], active_time[2], active_namespace)
+            count_pending = True
+
+    def poll_count():
+        nonlocal count_worker, count_request, total_entries, count_pending
+        while True:
+            try:
+                generation, total = count_results.get_nowait()
+            except queue.Empty:
+                break
+            if generation == count_generation:
+                total_entries = total
+                count_pending = False
+        # At most one scan at a time; replace queued requests with newest filters.
+        if count_request is not None and (count_worker is None or not count_worker.is_alive()):
+            generation, priority, since, until, ns = count_request
+            count_request = None
+            def worker():
+                try:
+                    total = count_journal(priority, since, until, ns)
+                except Exception:
+                    total = None
+                count_results.put((generation, total))
+            count_worker = threading.Thread(target=worker, daemon=True)
+            count_worker.start()
 
     def index_search():
         nonlocal hits, hit_rows
@@ -407,6 +451,10 @@ def run(win):
             exact_mode = exact
             time_mode = active_time
             namespace = active_namespace
+            if not quiet:
+                request_count(count, priority, active_time, active_namespace, len(new_rows))
+            elif count is None:
+                request_count(count, priority, active_time, active_namespace, len(new_rows))
             if quiet:
                 follow_checked = datetime.datetime.now().strftime('%H:%M:%S')
                 if new_rows == rows:
@@ -509,6 +557,7 @@ def run(win):
     previous_frame = None
     cursor_only = False
     while True:
+        poll_count()
         now = time.monotonic()
         if follow and now >= next_refresh:
             refresh(quiet=True)
@@ -564,7 +613,11 @@ def run(win):
                         fill(win, y, 0)
                     paint_entry(win, y, rows[index], palette, index == selected, offset, hits.get(index, ()), flash, index in marked)
             mode_label = "CONTEXT" if status_context else LINE_OPTIONS[line_mode][0].split()[0].upper()
-            status = f"{mode_label} Line {selected+1 if rows else 0:,}/{len(rows):,} | "
+            total_text = "..." if count_pending else "?" if total_entries is None else f"{max(total_entries, len(rows)):,}"
+            if follow and not count_pending and total_entries is not None and LINE_OPTIONS[line_mode][1] is not None:
+                total_text = "~" + total_text
+            suffix = "" if status_context else f" ({total_text})"
+            status = f"{mode_label} Line {selected+1 if rows else 0:,} / {len(rows):,}{suffix} | "
             if marked:
                 status = f"Marked: {len(marked):,} | " + status
             status_y = footer_y-status_rows
@@ -633,7 +686,9 @@ def run(win):
         win.refresh()
         previous_frame = (layout, selected)
         delay = max(1, int((next_refresh-time.monotonic())*1000)) if follow else -1
-        win.timeout(min(250, delay) if flashing and follow else 250 if flashing else delay)
+        if count_pending:
+            delay = 500 if delay < 0 else min(delay, 500)
+        win.timeout(min(250, delay) if flashing and delay >= 0 else 250 if flashing else delay)
         key = win.getch()
         win.timeout(-1)  # Menus always wait for input.
         if key == -1:

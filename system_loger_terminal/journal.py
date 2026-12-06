@@ -104,3 +104,19 @@ def read_context(cursor, namespace='Default', radius=100, user_mode=False, user_
         combined.append(row)
     index = next(i for i, row in enumerate(combined) if row.cursor == cursor)
     return combined, index
+
+def count_journal(priority=None, since='', until='', namespace='Default'):
+    """Count matching journal records without loading message payloads into RAM."""
+    cmd = ["journalctl", "--system", "--no-pager", "--output=json",
+           "--output-fields=__CURSOR", "--quiet"]
+    if namespace != "Default":
+        cmd.append("--namespace=" + namespace)
+    if since:
+        cmd.append("--since=" + since)
+    if until:
+        cmd.append("--until=" + until)
+    if priority is not None:
+        cmd.append("--priority=" + priority)
+    with stream(None, cmd, timeout=120) as (lines, state):
+        total = sum(1 for line in lines if line.startswith("{"))
+    return total

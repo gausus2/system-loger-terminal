@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.42** — explicit line selection mode in status bar.
+Version **0.1.43** — total matching journal entries in status bar.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,12 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.43
+
+- Status displays e.g. `LAST Line 200 / 1,000 (12,345)` for selected position, loaded rows and total matching journal records. Total uses the same native priority, time and namespace filters as the main query, without the First/Last limit.
+- A bounded-memory background count runs after filter changes or manual refresh, with at most one active count worker. `(...)` means counting and `(?)` means unavailable. Follow retains the last counted total (shown with `~`); All mode uses its loaded count. Status Context omits the total because it is not the ordinary filtered view.
+- Counts are snapshots, not live totals; no count query runs on cursor movement. Counting a large journal can still require disk I/O and CPU, with a 120-second timeout.
 
 ## 0.1.42
 
