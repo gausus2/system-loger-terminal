@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.50** — consistent timeline cursor selection.
+Version **0.1.51** — searchable multi-unit filter.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,12 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.51
+
+- Shift+U / Unit top button / F1 Unit opens the local system-unit picker, based on GUI stable-0.1.33 discovery: installed, loaded and historical units, with enabled/runtime states, substring search, failed/enabled first and services before other types. Space or mouse toggles multiple units; Enter/F5 applies, F2 clears selection, Esc cancels.
+- Main journal and its total count use repeated native `--unit=` arguments before First/Last limiting. Time, namespace, priority, Refresh and Follow retain the unit selection. Status reports remain namespace-wide; cursor jumps may show context outside the active unit filter, as before.
+- User Status shortcut moves to Shift+Y to free Shift+U. Stable 0.1.50 is unchanged. No new dependencies.
 
 ## 0.1.50
 

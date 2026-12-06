@@ -37,7 +37,7 @@ def parse_entry(item):
     return Entry(stamp, effective_priority(item), clean(display_sender(item)),
                  clean(message_text(item.get("MESSAGE", "")).replace("\n", " ⏎ ")), unit, item.get("__CURSOR"))
 
-def read_journal(count=1000, first=False, priority=None, since='', until='', namespace='Default'):
+def read_journal(count=1000, first=False, priority=None, since='', until='', namespace='Default', units=()):
     cmd = ["journalctl", "--system", "--no-pager", "--output=json"]
     if namespace != "Default":
         cmd.append("--namespace=" + namespace)
@@ -47,6 +47,7 @@ def read_journal(count=1000, first=False, priority=None, since='', until='', nam
         cmd.append("--until=" + until)
     if priority is not None:
         cmd.append("--priority=" + priority)
+    cmd.extend("--unit=" + name for name in units)
     if count is not None:
         cmd.append("--lines=" + ("+" if first else "") + str(count))
     rows = []
@@ -105,7 +106,7 @@ def read_context(cursor, namespace='Default', radius=100, user_mode=False, user_
     index = next(i for i, row in enumerate(combined) if row.cursor == cursor)
     return combined, index
 
-def count_journal(priority=None, since='', until='', namespace='Default'):
+def count_journal(priority=None, since='', until='', namespace='Default', units=()):
     """Count matching journal records without loading message payloads into RAM."""
     cmd = ["journalctl", "--system", "--no-pager", "--output=json",
            "--output-fields=__CURSOR", "--quiet"]
@@ -117,6 +118,7 @@ def count_journal(priority=None, since='', until='', namespace='Default'):
         cmd.append("--until=" + until)
     if priority is not None:
         cmd.append("--priority=" + priority)
+    cmd.extend("--unit=" + name for name in units)
     with stream(None, cmd, timeout=120) as (lines, state):
         total = sum(1 for line in lines if line.startswith("{"))
     return total
