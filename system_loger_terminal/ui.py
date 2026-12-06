@@ -580,11 +580,11 @@ def run(win):
             put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()} | Follow: {'ON 5s ' + follow_checked if follow else 'OFF'} | Mouse: {'ON' if mouse_enabled else 'OFF'}", palette["bar"])
             namespace_end = draw_top_button(win, 0, "Tab", f"Namespace: {namespace} v", palette)
             x = namespace_end
-            shortcuts = (("S", "System Status"), ("U", "User Status"))
+            shortcuts = (("S", "System Status"), ("U", "User Status"), ("G", "Graph"))
             if w-x < 68:
-                shortcuts = (("S", "System"), ("U", "User"))
+                shortcuts = (("S", "System"), ("U", "User"), ("G", "Graph"))
             if w-x < 25:
-                shortcuts = (("S", ""), ("U", ""))
+                shortcuts = (("S", ""), ("U", ""), ("G", ""))
             for shortcut, label in shortcuts:
                 x += 1
                 size = len(shortcut) + (len(label)+1 if label else 0) + 4
@@ -849,21 +849,23 @@ def run(win):
             follow = False
         if key in (9, ord("s")):
             select_namespace(dropdown=True)
-        elif key in (curses.KEY_F1, ord("S"), ord("U")):
+        elif key in (curses.KEY_F1, ord("S"), ord("U"), ord("G")):
             follow = False
             if key == ord("S"):
                 chosen = 0
             elif key == ord("U"):
                 chosen = 1
+            elif key == ord("G"):
+                chosen = 4
             else:
-                options = (("System Status",), ("User Status",), ("Namespace",), ("Help",), ("Back",))
+                options = (("System Status",), ("User Status",), ("Namespace",), ("Help",), ("Graph",), ("Back",))
                 chosen = choice_menu(win, 0, palette, options, "F1 - Menu",
                                      curses.KEY_F1, "Enter Open | Esc Back")
-            if chosen in (0, 1):
+            if chosen in (0, 1, 4):
                 position = status_view.show(win, palette, put, fill, choice_menu, time_input, namespace,
                                  rows, selected, paint_entry,
                                  lambda unit: unit_view.show(win, palette, put, fill, syntax, cell_width, unit, namespace),
-                                 user_mode=(chosen == 1))
+                                 user_mode=(chosen == 1), graph_mode=(chosen == 4))
                 if position is not None:
                     context_rows, index, new_offset, context_title = position
                     cursor_value = context_rows[index].cursor

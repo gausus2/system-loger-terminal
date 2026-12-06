@@ -3,6 +3,9 @@ import curses
 import textwrap
 from . import __version__
 from .footer import draw_shortcuts
+from .clipboard import copy_lines
+
+README_URL = "https://github.com/gausus2/system-loger-terminal#readme"
 
 SECTIONS = (
     ("JOURNAL NAVIGATION", (
@@ -45,6 +48,9 @@ SECTIONS = (
     ("STATUS & SYSTEMD", (
         ("Shift+S", "System Status"),
         ("Shift+U", "User Status"),
+        ("Shift+G", "Journal graph / report toggle"),
+        ("Graph: arrows", "Select interval / severity"),
+        ("Graph: Enter", "Jump to matching journal entry"),
         ("Tab / s", "Namespace dropdown"),
         ("Enter", "Unit Info from journal"),
         ("Status: Tab", "Switch active pane"),
@@ -105,7 +111,7 @@ def show(win, palette, put, fill):
                 columns = [(0, column(SECTIONS, w-1))]
             previous_width = w
         total = max(len(rows) for _, rows in columns)
-        page = max(1, h-3)
+        page = max(1, h-4)
         top = max(0, min(top, max(0, total-page)))
         fill(win, 0, palette["bar"])
         put(win, 0, 0, "System Loger Terminal | Help & Keyboard Shortcuts", palette["bar"])
@@ -120,14 +126,17 @@ def show(win, palette, put, fill):
                 put(win, y, x, left, attr)
                 if right:
                     put(win, y, x+len(left), right, palette.get("help_text", 0))
+        put(win, h-3, 0, README_URL, palette.get("ip",0))
         put(win, h-2, 0, f"Version {__version__} | GPL-3.0 | Rows {top+1}-{min(top+page,total)}/{total}", palette.get("timestamp", 0))
         draw_shortcuts(win, h-1, palette, put, fill,
-                       [("Up/Down", "Scroll"), ("PgUp/PgDn", "Page"), ("Esc", "Back")])
+                       [("Up/Down", "Scroll"), ("PgUp/PgDn", "Page"), ("F5", "Copy README URL"), ("Esc", "Back")])
         win.refresh()
         key = win.getch()
         if key in (27, ord("q"), curses.KEY_F1, curses.KEY_F10):
             return
-        if key == curses.KEY_UP:
+        if key == curses.KEY_F5:
+            copy_lines([README_URL])
+        elif key == curses.KEY_UP:
             top -= 1
         elif key == curses.KEY_DOWN:
             top += 1

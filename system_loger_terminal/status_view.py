@@ -9,6 +9,7 @@ from .clipboard import copy_lines
 from .footer import draw_shortcuts
 from .journal import clean, read_context
 from .users import discover_users
+from . import graph_view
 from .LnavColors import spans
 from functools import lru_cache
 import unicodedata
@@ -89,7 +90,7 @@ def report_lines(data, period, user_mode=False, user_label='All users'):
     return rows
 
 def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
-         initial_rows=(), initial_selected=0, paint_entry=None, unit_info=None, user_mode=False):
+         initial_rows=(), initial_selected=0, paint_entry=None, unit_info=None, user_mode=False, graph_mode=False):
     """Split report and journal context; return the selected context on exit."""
     period_index = 2
     period = PERIOD_OPTIONS[period_index][0]
@@ -101,6 +102,10 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
     rows = []
     selected = top = offset = 0
     title = "User Status" if user_mode else "System Status"
+    graph_data = None
+    graph_index = 0
+    graph_group = None
+    graph_hits = []
     user_uid = None
     user_label = "All users"
     journal_rows = () if user_mode else initial_rows
@@ -127,10 +132,12 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
         return journal_rows, index, journal_offset, title
 
     def start_scan():
-        nonlocal busy, note, rows, top, offset, selected
+        nonlocal busy, note, rows, top, offset, selected, graph_data, graph_index
         if busy:
             return
         busy = True
+        graph_data = None
+        graph_index = 0
         note = "Scanning " + period + "..."
         rows, top, offset, selected = [], 0, 0, 0
         selected_period, selected_custom, selected_uid = period, custom, user_uid
@@ -149,7 +156,12 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
             note_text = "Select a priority, source or repeated message with entries"
             journal_note = note_text
             return
-        stamp, cursor = rows[index][2]
+        jump_target(rows[index][2])
+
+    def jump_target(target):
+        nonlocal journal_rows, journal_selected, journal_top, journal_offset
+        nonlocal target_cursor, journal_note, loading_context, request_id
+        stamp, cursor = target
         request_id += 1
         generation = request_id
         # Reuse the main journal or previous context when the exact entry is present.
@@ -174,6 +186,15 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                 context_result.put((generation, None, None, cursor, stamp, str(exc)))
         threading.Thread(target=worker, daemon=True).start()
 
+    def jump_graph(first, last, group):
+        nonlocal graph_index, graph_group, journal_note
+        found = graph_view.target(graph_data, first, last, group)
+        if found is None:
+            journal_note = "No matching journal entry in this interval"
+        else:
+            target, graph_index, graph_group = found
+            jump_target(target)
+
     start_scan()
     try:
         while True:
@@ -188,6 +209,8 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                         rows = [(clean(error), 3, None)]
                         note = "Scan failed"
                     else:
+                        graph_data = data
+                        graph_index = 0
                         rows = report_lines(data, period, user_mode, user_label)
                         note = "Ready"
             while True:
@@ -231,51 +254,54 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                 journal_top = journal_selected-journal_page+1
             status_bar = palette.get("namespace_active", palette["bar"]) if focus == "status" else palette["bar"]
             fill(win, 0, status_bar)
-            put(win, 0, 0, ("[>] " if focus == "status" else "    ") + title + " | " + namespace + " | " + (user_label + " | " if user_mode else "") + period + " | " + note, status_bar)
-            for y, (line, level, target) in enumerate(rows[top:top+page], 1):
-                index = top+y-1
-                selection = curses.A_REVERSE if selected == index else 0
-                prefix = "> " if target else "  "
-                text = prefix + line
-                urgent = isinstance(level, int) and level < 3
-                base = palette.get("zero"+str(level), 0) if urgent else palette.get(level, 0)
-                attr = base | selection
-                if line.startswith(("JOURNAL ", "CURRENT FAILED ", "TOP 20 ", "TOP 30 ")):
-                    attr |= curses.A_BOLD
-                if selection:
-                    fill(win, y, selection)
-                # Protect the priority label and count from generic syntax rules.
-                summary = re.fullmatch(r"(EMERG|ALERT|CRIT|ERROR|WARN|NOTICE|INFO|DEBUG)\s+([\d,]+)", line)
-                match = re.match(r"^\s*\d[\d,]*\s+(EMERG|ALERT|CRIT|ERROR|WARN|NOTICE|INFO|DEBUG)\s+", line)
-                if summary and urgent:
-                    attr = palette.get(level, base) | (curses.A_UNDERLINE if selection else 0)
-                put(win, y, 0, text, attr, offset)
-                if match:
-                    if urgent:
-                        left = len(prefix) + match.start(1)
-                        right = len(prefix) + match.end(1)
-                        if right > offset:
-                            put(win, y, max(0, left-offset), text[left:right],
-                                palette.get(level, base) | (curses.A_UNDERLINE if selection else 0),
-                                max(0, offset-left))
-                    start = len(prefix) + match.end()
-                    body = text[start:]
-                    sender_end = body.find(": ")
-                    if sender_end < 0:
-                        sender_end = len(body)
-                elif not summary:
-                    start = len(prefix)
-                    body = line
-                    sender_end = None
-                else:
-                    continue
-                for a, b, tag, left, right in report_spans(body, sender_end):
-                    left += start
-                    right += start
-                    if right <= offset or left >= offset+w-1:
+            put(win, 0, 0, ("[>] " if focus == "status" else "    ") + (title + " Graph" if graph_mode else title) + " | " + namespace + " | " + (user_label + " | " if user_mode else "") + period + " | " + note, status_bar)
+            if graph_mode:
+                graph_hits = graph_view.draw(win, palette, put, split, graph_data, graph_index, graph_group, focus == "status")
+            else:
+                for y, (line, level, target) in enumerate(rows[top:top+page], 1):
+                    index = top+y-1
+                    selection = curses.A_REVERSE if selected == index else 0
+                    prefix = "> " if target else "  "
+                    text = prefix + line
+                    urgent = isinstance(level, int) and level < 3
+                    base = palette.get("zero"+str(level), 0) if urgent else palette.get(level, 0)
+                    attr = base | selection
+                    if line.startswith(("JOURNAL ", "CURRENT FAILED ", "TOP 20 ", "TOP 30 ")):
+                        attr |= curses.A_BOLD
+                    if selection:
+                        fill(win, y, selection)
+                    # Protect the priority label and count from generic syntax rules.
+                    summary = re.fullmatch(r"(EMERG|ALERT|CRIT|ERROR|WARN|NOTICE|INFO|DEBUG)\s+([\d,]+)", line)
+                    match = re.match(r"^\s*\d[\d,]*\s+(EMERG|ALERT|CRIT|ERROR|WARN|NOTICE|INFO|DEBUG)\s+", line)
+                    if summary and urgent:
+                        attr = palette.get(level, base) | (curses.A_UNDERLINE if selection else 0)
+                    put(win, y, 0, text, attr, offset)
+                    if match:
+                        if urgent:
+                            left = len(prefix) + match.start(1)
+                            right = len(prefix) + match.end(1)
+                            if right > offset:
+                                put(win, y, max(0, left-offset), text[left:right],
+                                    palette.get(level, base) | (curses.A_UNDERLINE if selection else 0),
+                                    max(0, offset-left))
+                        start = len(prefix) + match.end()
+                        body = text[start:]
+                        sender_end = body.find(": ")
+                        if sender_end < 0:
+                            sender_end = len(body)
+                    elif not summary:
+                        start = len(prefix)
+                        body = line
+                        sender_end = None
+                    else:
                         continue
-                    put(win, y, max(0, left-offset), body[a:b],
-                        palette.get(tag, base) | selection, max(0, offset-left))
+                    for a, b, tag, left, right in report_spans(body, sender_end):
+                        left += start
+                        right += start
+                        if right <= offset or left >= offset+w-1:
+                            continue
+                        put(win, y, max(0, left-offset), body[a:b],
+                            palette.get(tag, base) | selection, max(0, offset-left))
             journal_bar = palette.get("namespace_active", palette["bar"]) if focus == "journal" else palette["bar"]
             fill(win, split, journal_bar)
             put(win, split, 0, ("[>] " if focus == "journal" else "    ") + "Journal | " + journal_note, journal_bar)
@@ -290,14 +316,17 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                     put(win, y, 0, entry.line, palette.get(entry.priority, 0), journal_offset)
             put(win, h-2, 0, f"Focus: {focus} | Mouse: {'ON' if mouse_enabled else 'OFF'} | Status {selected+1 if rows else 0}/{len(rows)} | Journal {journal_selected+1 if journal_rows else 0}/{len(journal_rows)}", curses.A_BOLD)
             draw_shortcuts(win, h-1, palette, put, fill,
-                           [("F2", "Period")] + ([("F3", "User")] if user_mode else []) + [("F5", "Copy"), ("F9", "Scan"), ("Tab", "Focus"), ("Enter", "Jump" if user_mode else "Jump/Unit"), ("m", "Mouse"), ("Esc", "Back")])
+                           [("F2", "Period")] + ([("F3", "User")] if user_mode else []) + [("F5", "Copy"), ("F9", "Scan"), ("G", "Report" if graph_mode else "Graph"), ("Tab", "Focus"), ("Enter", "Jump" if user_mode else "Jump/Unit"), ("m", "Mouse"), ("Esc", "Back")])
             win.refresh()
             win.timeout(200 if busy or loading_context else -1)
             key = win.getch()
             win.timeout(-1)
             if key in (27, ord("q"), curses.KEY_F1):
                 return exit_position()
-            if key == ord("m"):
+            if key == ord("G"):
+                graph_mode = not graph_mode
+                focus = "status"
+            elif key == ord("m"):
                 try:
                     available, _ = curses.mousemask(0 if mouse_enabled else curses.ALL_MOUSE_EVENTS)
                     mouse_enabled = bool(available)
@@ -307,7 +336,10 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                 focus = "journal" if focus == "status" else "status"
             elif key in (10, 13, curses.KEY_ENTER):
                 if focus == "status":
-                    jump_to(selected)
+                    if graph_mode:
+                        jump_graph(graph_index, graph_index+1, graph_group)
+                    else:
+                        jump_to(selected)
                 elif not user_mode and unit_info and journal_rows and journal_rows[journal_selected].unit:
                     unit_info(journal_rows[journal_selected].unit)
                 else:
@@ -351,6 +383,14 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                     note = copy_lines(text for text, _, _ in rows)
                 elif journal_rows:
                     journal_note = copy_lines([journal_rows[journal_selected].line])
+            elif graph_mode and focus == "status" and key in (curses.KEY_LEFT, curses.KEY_RIGHT, curses.KEY_UP, curses.KEY_DOWN, curses.KEY_HOME, curses.KEY_END):
+                if graph_data is not None:
+                    n = len(graph_data[4][3])
+                    if key in (curses.KEY_UP, curses.KEY_DOWN):
+                        groups = (None, 3, 4, "boot")
+                        graph_group = groups[(groups.index(graph_group)+(1 if key == curses.KEY_DOWN else -1))%len(groups)]
+                    else:
+                        graph_index = {curses.KEY_LEFT: max(0, graph_index-1), curses.KEY_RIGHT: min(n-1, graph_index+1), curses.KEY_HOME: 0, curses.KEY_END: n-1}[key]
             elif key in (curses.KEY_UP, curses.KEY_DOWN, curses.KEY_PPAGE, curses.KEY_NPAGE,
                          curses.KEY_HOME, curses.KEY_END):
                 if focus == "status":
@@ -373,7 +413,13 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                     if buttons & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED):
                         if 0 <= my < split:
                             focus = "status"
-                            if 1 <= my and top+my-1 < len(rows):
+                            if graph_mode:
+                                hit = next((item for item in graph_hits if item[0]<=my<item[1] and item[2]<=mx<item[3] and item[6] is not None), None)
+                                if hit is None:
+                                    hit = next((item for item in graph_hits if item[0]<=my<item[1] and item[2]<=mx<item[3]), None)
+                                if hit:
+                                    jump_graph(hit[4],hit[5],hit[6])
+                            elif 1 <= my and top+my-1 < len(rows):
                                 selected = top+my-1
                                 if rows[selected][2]:
                                     jump_to(selected)

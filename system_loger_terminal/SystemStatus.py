@@ -38,6 +38,7 @@ def scan(connection, period, namespace, custom_since=None, user_mode=False, user
     occurrences = {}
     first_targets = {}
     events = Counter()
+    graph_targets = {}
     canonical = {}
     first_stamp = last_stamp = None
     boots = {}
@@ -65,11 +66,17 @@ def scan(connection, period, namespace, custom_since=None, user_mode=False, user
                         if isinstance(boot_id, str) and boot_id and mono >= 0:
                             previous = boots.get(boot_id)
                             if previous is None or mono < previous[0]:
-                                boots[boot_id] = (mono, (stamp - mono) / 1e6)
+                                boots[boot_id] = (mono, (stamp - mono) / 1e6, stamp, item.get("__CURSOR"))
                     except (KeyError, ValueError, TypeError):
                         pass
                 if stamp is not None and isinstance(item.get('__CURSOR'), str):
                     keys = [('priority', level)]
+                    if level <= 4:
+                        group = 3 if level <= 3 else 4
+                        second = (int(seconds), group)
+                        previous = graph_targets.get(second)
+                        if previous is None or stamp < previous[0]:
+                            graph_targets[second] = (stamp, item['__CURSOR'])
                     if level <= 4:
                         source = display_sender(item)
                         message = message_text(item.get('MESSAGE', ''))
@@ -107,6 +114,18 @@ def scan(connection, period, namespace, custom_since=None, user_mode=False, user
     else:
         failed = Remote.run(connection, ["systemctl", "--failed", "--no-pager", "--plain", "--no-legend"], timeout=15)
         failed_text = failed.stdout.strip() if failed.returncode == 0 else (failed.stderr.strip() or "Failed-unit check unavailable")
-    timeline = JournalTimeline.build(((stamp, *key, count) for (stamp, key), count in events.items()), first_stamp, last_stamp, since, [start for _, start in boots.values()])
+    timeline = JournalTimeline.build(((stamp, *key, count) for (stamp, key), count in events.items()), first_stamp, last_stamp, since, [boot[1] for boot in boots.values()])
+    start, end, step, bins, _, _ = timeline
+    for (second, group), target in graph_targets.items():
+        i = min(len(bins)-1, max(0, int((second-start)/step)))
+        key = ("graph", i, group)
+        if key not in first_targets or target[0] < first_targets[key][0]:
+            first_targets[key] = target
+    for _, boot_time, stamp, cursor in boots.values():
+        if cursor and start <= boot_time <= end:
+            i = min(len(bins)-1, max(0, int((boot_time-start)/step)))
+            key = ("graph", i, "boot")
+            if key not in first_targets or stamp < first_targets[key][0]:
+                first_targets[key] = (stamp, cursor)
     return counts, repeated, senders, occurrences, timeline, skipped, state["stderr"], failed_text, first_targets
 

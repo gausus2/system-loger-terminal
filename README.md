@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.47** — structured keyboard help.
+Version **0.1.48** — interactive journal timeline.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,12 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.48
+
+- Shift+G / Graph top button / F1 Graph opens an interactive stacked error/warning timeline above the journal, using the GUI timeline bins. A separate green boot strip shares the time axis. G toggles report/graph in System Status and User Status without rescanning.
+- Click a colored bar or select an interval with Left/Right, series with Up/Down, and Enter to jump to the earliest exact matching journal cursor in the interval. Boot markers jump to the earliest available record associated with that boot; estimated boot times are labeled approximate. Narrow terminals aggregate neighboring bins visually. F2 selects period, Tab switches focus, Esc retains journal position.
+- Help displays the GitHub README URL and F5 copies it. Terminal-native URL opening depends on the terminal emulator. No new dependencies. Interactive testing pending.
 
 ## 0.1.47
 
