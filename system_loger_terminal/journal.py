@@ -22,6 +22,7 @@ class Entry:
     sender: str
     message: str
     unit: str = None
+    cursor: str = None
 
     @property
     def line(self):
@@ -34,7 +35,7 @@ def parse_entry(item):
     if unit_type(unit) not in COMMON_TYPES or not re.fullmatch(r"[A-Za-z0-9_:@.\-]+", unit or "") or unit.startswith("-"):
         unit = None
     return Entry(stamp, effective_priority(item), clean(display_sender(item)),
-                 clean(message_text(item.get("MESSAGE", "")).replace("\n", " ⏎ ")), unit)
+                 clean(message_text(item.get("MESSAGE", "")).replace("\n", " ⏎ ")), unit, item.get("__CURSOR"))
 
 def read_journal(count=1000, first=False, priority=None, since='', until='', namespace='Default'):
     cmd = ["journalctl", "--system", "--no-pager", "--output=json"]
@@ -64,3 +65,36 @@ def read_journal(count=1000, first=False, priority=None, since='', until='', nam
 def counts(rows):
     tally = Counter(row.priority for row in rows)
     return tuple(tally[p] for p in range(6))
+
+def read_context(cursor, namespace='Default', radius=100):
+    """Bounded journal context around an exact entry, in chronological order."""
+    cmd = ["journalctl", "--system", "--no-pager", "--all", "--output=json"]
+    if namespace != "Default":
+        cmd.append("--namespace=" + namespace)
+    def collect(reverse):
+        args = cmd + ["--cursor=" + cursor, "--lines=+" + str(radius+1)]
+        if reverse:
+            args.append("--reverse")
+        entries = []
+        with stream(None, args, timeout=20) as (lines, state):
+            for line in lines:
+                try:
+                    entries.append(parse_entry(json.loads(line)))
+                except (ValueError, TypeError, KeyError, AttributeError, OverflowError, OSError):
+                    continue
+        return entries
+    before = collect(True)
+    after = collect(False)
+    # Cursor seeking can land on a nearby record after journal rotation.
+    if not any(row.cursor == cursor for row in after + before):
+        raise RuntimeError("Original entry no longer available in journal")
+    combined = []
+    seen = set()
+    for row in list(reversed(before)) + after:
+        if row.cursor and row.cursor in seen:
+            continue
+        if row.cursor:
+            seen.add(row.cursor)
+        combined.append(row)
+    index = next(i for i, row in enumerate(combined) if row.cursor == cursor)
+    return combined, index

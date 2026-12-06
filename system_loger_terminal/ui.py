@@ -776,7 +776,9 @@ def run(win):
             chosen = choice_menu(win, 0, palette, options, "F1 - Menu",
                                  curses.KEY_F1, "Enter Open | Esc Back")
             if chosen == 0:
-                status_view.show(win, palette, put, fill, choice_menu, time_input, namespace)
+                status_view.show(win, palette, put, fill, choice_menu, time_input, namespace,
+                                 rows, selected, paint_entry,
+                                 lambda unit: unit_view.show(win, palette, put, fill, syntax, cell_width, unit, namespace))
             elif chosen == 1:
                 select_namespace()
             elif chosen == 2:

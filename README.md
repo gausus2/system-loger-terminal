@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.33** — confirmed service restart.
+Version **0.1.34** — split System Status and journal.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,13 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.34
+
+- System Status shares the terminal with a lower journal pane. Tab switches focus, Enter on a report priority/source/repeated message jumps to its first exact journal entry, and Enter in the journal pane opens Unit Info.
+- Uses journal cursors recorded during the scan; reuses already-loaded entries when possible, otherwise reads bounded context around the cursor (up to 100 entries in each direction plus the target). Context reads run on a worker. The target is highlighted. Missing/rotated entries report an error rather than selecting a guessed match.
+- Mouse clicks jump when application mouse capture is enabled. Native text selection remains default. F5 copies the report or current journal line according to focus. Esc returns to the unchanged main journal. No new dependencies.
+- Timeline graph rows and failed-unit rows are not jump targets yet. Interactive terminal testing pending.
 
 ## 0.1.33
 

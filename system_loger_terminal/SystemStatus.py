@@ -36,6 +36,7 @@ def scan(connection, period, namespace, custom_since=None, user_mode=False, user
     repeated = Counter()
     senders = Counter()
     occurrences = {}
+    first_targets = {}
     events = Counter()
     canonical = {}
     first_stamp = last_stamp = None
@@ -67,6 +68,16 @@ def scan(connection, period, namespace, custom_since=None, user_mode=False, user
                                 boots[boot_id] = (mono, (stamp - mono) / 1e6)
                     except (KeyError, ValueError, TypeError):
                         pass
+                if stamp is not None and isinstance(item.get('__CURSOR'), str):
+                    keys = [('priority', level)]
+                    if level <= 4:
+                        source = display_sender(item)
+                        message = message_text(item.get('MESSAGE', ''))
+                        keys.extend([('source', level, source), ('message', level, source, message)])
+                    for target in keys:
+                        previous = first_targets.get(target)
+                        if previous is None or stamp < previous[0]:
+                            first_targets[target] = (stamp, item['__CURSOR'])
                 if level <= 4:
                     sender = display_sender(item)
                     msg = message_text(item.get("MESSAGE", ""))
@@ -97,5 +108,5 @@ def scan(connection, period, namespace, custom_since=None, user_mode=False, user
         failed = Remote.run(connection, ["systemctl", "--failed", "--no-pager", "--plain", "--no-legend"], timeout=15)
         failed_text = failed.stdout.strip() if failed.returncode == 0 else (failed.stderr.strip() or "Failed-unit check unavailable")
     timeline = JournalTimeline.build(((stamp, *key, count) for (stamp, key), count in events.items()), first_stamp, last_stamp, since, [start for _, start in boots.values()])
-    return counts, repeated, senders, occurrences, timeline, skipped, state["stderr"], failed_text
+    return counts, repeated, senders, occurrences, timeline, skipped, state["stderr"], failed_text, first_targets
 

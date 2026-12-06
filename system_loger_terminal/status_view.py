@@ -7,21 +7,21 @@ import threading
 from . import SystemStatus
 from .clipboard import copy_lines
 from .footer import draw_shortcuts
-from .journal import clean
+from .journal import clean, read_context
 
 PERIOD_OPTIONS = tuple((label, value) for label, value in SystemStatus.PERIODS.items()) + (("Custom...", None),)
 
 def report_lines(data, period):
-    counts, repeated, senders, occurrences, timeline, skipped, notice, failed = data
+    counts, repeated, senders, occurrences, timeline, skipped, notice, failed, targets = data
     levels = SystemStatus.LEVELS
     rows = []
-    def line(text="", level=None):
-        rows.append((clean(text), level))
+    def line(text="", level=None, target=None):
+        rows.append((clean(text), level, targets.get(target)))
     line(f"{period} | {sum(counts.values()):,} entries")
     line()
     line("JOURNAL PRIORITIES")
     for p, name in enumerate(levels):
-        line(f"{name:8} {counts[p]:>10,}", p)
+        line(f"{name:8} {counts[p]:>10,}", p, ("priority", p))
     line()
     line("JOURNAL TIMELINE (local time)")
     start, end, step, bins, _, boots = timeline
@@ -51,12 +51,12 @@ def report_lines(data, period):
     line()
     line("TOP 20 SOURCES BY SEVERITY AND COUNT")
     for (p, sender), count in senders.most_common(20):
-        line(f"{count:>8,}  {levels[p]:6}  {sender}", p)
+        line(f"{count:>8,}  {levels[p]:6}  {sender}", p, ("source", p, sender))
     line()
     line("TOP 30 REPEATED ERROR / WARNING MESSAGES (local time)")
     for (p, sender, msg), count in repeated.most_common(30):
-        line(f"{count:>8,}  {levels[p]:6}  {sender}: {msg.replace(chr(10), ' / ')}", p)
-        line(" " * 18 + SystemStatus.format_occurrence(occurrences.get((p, sender, msg))), p)
+        line(f"{count:>8,}  {levels[p]:6}  {sender}: {msg.replace(chr(10), ' / ')}", p, ("message", p, sender, msg))
+        line(" " * 18 + SystemStatus.format_occurrence(occurrences.get((p, sender, msg))), p, ("message", p, sender, msg))
     line()
     line("Counts describe accessible journal entries, not unique faults or a health verdict.")
     if skipped:
@@ -65,24 +65,34 @@ def report_lines(data, period):
         line(entry, 4)
     return rows
 
-def show(win, palette, put, fill, choice_menu, time_input, namespace='Default'):
-    """Read-only report view; scan on a worker while the terminal stays responsive."""
+def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
+         initial_rows=(), initial_selected=0, paint_entry=None, unit_info=None):
+    """Split report and journal context; return without changing the main view."""
     period_index = 2
     period = PERIOD_OPTIONS[period_index][0]
     custom = None
     result = queue.Queue()
+    context_result = queue.Queue()
     busy = False
+    loading_context = False
     rows = []
-    top = offset = 0
+    selected = top = offset = 0
+    journal_rows = initial_rows
+    journal_selected = initial_selected
+    journal_top = journal_offset = 0
+    target_cursor = None
+    focus = "status"
     note = ""
+    journal_note = "Current journal | Enter on report row to jump"
+    request_id = 0
 
     def start_scan():
-        nonlocal busy, note, rows, top, offset
+        nonlocal busy, note, rows, top, offset, selected
         if busy:
             return
         busy = True
         note = "Scanning " + period + "..."
-        rows, top, offset = [], 0, 0
+        rows, top, offset, selected = [], 0, 0, 0
         selected_period, selected_custom = period, custom
         def worker():
             try:
@@ -90,6 +100,37 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default'):
                 result.put((data, None))
             except Exception as exc:
                 result.put((None, str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def jump_to(index):
+        nonlocal journal_rows, journal_selected, journal_top, journal_offset
+        nonlocal target_cursor, journal_note, loading_context, request_id
+        if not (0 <= index < len(rows)) or not rows[index][2]:
+            note_text = "Select a priority, source or repeated message with entries"
+            journal_note = note_text
+            return
+        stamp, cursor = rows[index][2]
+        request_id += 1
+        generation = request_id
+        # Reuse the main journal or previous context when the exact entry is present.
+        for candidates in (journal_rows, initial_rows):
+            found = next((i for i, row in enumerate(candidates) if row.cursor == cursor), None)
+            if found is not None:
+                journal_rows, journal_selected = candidates, found
+                journal_top = max(0, found-3)
+                journal_offset = 0
+                target_cursor = cursor
+                loading_context = False
+                journal_note = "First occurrence | " + datetime.datetime.fromtimestamp(stamp/1e6).strftime("%Y-%m-%d %H:%M:%S")
+                return
+        loading_context = True
+        journal_note = "Loading journal context..."
+        def worker():
+            try:
+                entries, index = read_context(cursor, namespace)
+                context_result.put((generation, entries, index, cursor, stamp, None))
+            except Exception as exc:
+                context_result.put((generation, None, None, cursor, stamp, str(exc)))
         threading.Thread(target=worker, daemon=True).start()
 
     start_scan()
@@ -103,32 +144,91 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default'):
                 else:
                     busy = False
                     if error:
-                        rows = [(clean(error), 3)]
+                        rows = [(clean(error), 3, None)]
                         note = "Scan failed"
                     else:
                         rows = report_lines(data, period)
                         note = "Ready"
+            while True:
+                try:
+                    generation, entries, index, cursor, stamp, error = context_result.get_nowait()
+                except queue.Empty:
+                    break
+                if generation != request_id:
+                    continue
+                loading_context = False
+                if error:
+                    journal_note = "Jump failed: " + clean(error)
+                else:
+                    journal_rows, journal_selected = entries, index
+                    journal_top, journal_offset = max(0, index-3), 0
+                    target_cursor = cursor
+                    journal_note = "First occurrence | " + datetime.datetime.fromtimestamp(stamp/1e6).strftime("%Y-%m-%d %H:%M:%S")
             h, w = win.getmaxyx()
-            page = max(1, h-3)
-            top = max(0, min(top, max(0, len(rows)-page)))
             win.erase()
+            if h < 12 or w < 30:
+                put(win, 0, 0, "Resize terminal for split view | Esc Back")
+                win.refresh()
+                key = win.getch()
+                if key in (27, ord("q"), curses.KEY_F1):
+                    return
+                continue
+            split = (h-2)//2
+            page = split-1
+            journal_page = h-2-(split+2)
+            selected = max(0, min(selected, len(rows)-1))
+            top = max(0, min(top, max(0, len(rows)-page)))
+            if selected < top:
+                top = selected
+            elif selected >= top+page:
+                top = selected-page+1
+            journal_selected = max(0, min(journal_selected, len(journal_rows)-1))
+            journal_top = max(0, min(journal_top, max(0, len(journal_rows)-journal_page)))
+            if journal_selected < journal_top:
+                journal_top = journal_selected
+            elif journal_selected >= journal_top+journal_page:
+                journal_top = journal_selected-journal_page+1
             fill(win, 0, palette["bar"])
-            put(win, 0, 0, "System Status | LOCAL | Namespace: " + namespace + " | " + period, palette["bar"])
-            for y, (line, level) in enumerate(rows[top:top+page], 1):
+            put(win, 0, 0, ("[>] " if focus == "status" else "    ") + "System Status | " + namespace + " | " + period + " | " + note, palette["bar"])
+            for y, (line, level, target) in enumerate(rows[top:top+page], 1):
+                index = top+y-1
                 attr = palette.get(level, 0)
                 if line.startswith(("JOURNAL ", "CURRENT FAILED ", "TOP 20 ", "TOP 30 ")):
                     attr |= curses.A_BOLD
-                put(win, y, 0, line, attr, offset)
-            put(win, h-2, 0, f"{note} | {top+1 if rows else 0}/{len(rows)}", curses.A_BOLD)
+                if selected == index:
+                    attr |= curses.A_REVERSE
+                    fill(win, y, curses.A_REVERSE)
+                put(win, y, 0, ("> " if target else "  ") + line, attr, offset)
+            fill(win, split, palette["bar"])
+            put(win, split, 0, ("[>] " if focus == "journal" else "    ") + "Journal | " + journal_note, palette["bar"])
+            put(win, split+1, 0, "Date / Time          Level   Unit / Process: Message", curses.A_BOLD, journal_offset)
+            for y, entry in enumerate(journal_rows[journal_top:journal_top+journal_page], split+2):
+                index = journal_top+y-(split+2)
+                selected_row = index == journal_selected
+                marked = bool(target_cursor and entry.cursor == target_cursor)
+                if paint_entry:
+                    paint_entry(win, y, entry, palette, selected_row, journal_offset, marked=marked)
+                else:
+                    put(win, y, 0, entry.line, palette.get(entry.priority, 0), journal_offset)
+            put(win, h-2, 0, f"Focus: {focus} | Status {selected+1 if rows else 0}/{len(rows)} | Journal {journal_selected+1 if journal_rows else 0}/{len(journal_rows)}", curses.A_BOLD)
             draw_shortcuts(win, h-1, palette, put, fill,
-                           [("F2", "Period"), ("F5", "Copy all"), ("F9", "Scan"), ("Esc", "Back")])
+                           [("F2", "Period"), ("F5", "Copy"), ("F9", "Scan"), ("Tab", "Focus"), ("Enter", "Jump/Unit"), ("Esc", "Back")])
             win.refresh()
-            win.timeout(200 if busy else -1)
+            win.timeout(200 if busy or loading_context else -1)
             key = win.getch()
             win.timeout(-1)
             if key in (27, ord("q"), curses.KEY_F1):
                 return
-            if key == curses.KEY_F2 and not busy:
+            if key == 9:
+                focus = "journal" if focus == "status" else "status"
+            elif key in (10, 13, curses.KEY_ENTER):
+                if focus == "status":
+                    jump_to(selected)
+                elif unit_info and journal_rows and journal_rows[journal_selected].unit:
+                    unit_info(journal_rows[journal_selected].unit)
+                else:
+                    journal_note = "No systemd unit associated with this entry"
+            elif key == curses.KEY_F2 and not busy:
                 chosen = choice_menu(win, period_index, palette, PERIOD_OPTIONS,
                                      "System Status - Period", curses.KEY_F2, "Select scan period")
                 if chosen is not None:
@@ -147,31 +247,44 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default'):
                     start_scan()
             elif key in (curses.KEY_F9, ord("r")):
                 start_scan()
-            elif key in (curses.KEY_F5, ord("c")) and rows:
-                note = copy_lines(text for text, _ in rows)
-            elif key == curses.KEY_UP:
-                top -= 1
-            elif key == curses.KEY_DOWN:
-                top += 1
-            elif key == curses.KEY_PPAGE:
-                top -= page
-            elif key == curses.KEY_NPAGE:
-                top += page
-            elif key == curses.KEY_HOME:
-                top = 0
-            elif key == curses.KEY_END:
-                top = len(rows)-page
-            elif key == curses.KEY_LEFT:
-                offset = max(0, offset-8)
-            elif key == curses.KEY_RIGHT:
-                offset += 8
+            elif key in (curses.KEY_F5, ord("c")):
+                if focus == "status" and rows:
+                    note = copy_lines(text for text, _, _ in rows)
+                elif journal_rows:
+                    journal_note = copy_lines([journal_rows[journal_selected].line])
+            elif key in (curses.KEY_UP, curses.KEY_DOWN, curses.KEY_PPAGE, curses.KEY_NPAGE,
+                         curses.KEY_HOME, curses.KEY_END):
+                if focus == "status":
+                    selected = {curses.KEY_UP: selected-1, curses.KEY_DOWN: selected+1,
+                                curses.KEY_PPAGE: selected-page, curses.KEY_NPAGE: selected+page,
+                                curses.KEY_HOME: 0, curses.KEY_END: len(rows)-1}[key]
+                else:
+                    journal_selected = {curses.KEY_UP: journal_selected-1, curses.KEY_DOWN: journal_selected+1,
+                                        curses.KEY_PPAGE: journal_selected-journal_page, curses.KEY_NPAGE: journal_selected+journal_page,
+                                        curses.KEY_HOME: 0, curses.KEY_END: len(journal_rows)-1}[key]
+            elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
+                delta = -8 if key == curses.KEY_LEFT else 8
+                if focus == "status":
+                    offset = max(0, offset+delta)
+                else:
+                    journal_offset = max(0, journal_offset+delta)
             elif key == curses.KEY_MOUSE:
                 try:
                     _, mx, my, _, buttons = curses.getmouse()
-                    if buttons & getattr(curses, "BUTTON4_PRESSED", 0):
-                        top -= 3
-                    elif buttons & getattr(curses, "BUTTON5_PRESSED", 0):
-                        top += 3
+                    if buttons & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED):
+                        if 1 <= my < split and top+my-1 < len(rows):
+                            focus = "status"
+                            selected = top+my-1
+                            jump_to(selected)
+                        elif split+2 <= my < h-2 and journal_top+my-split-2 < len(journal_rows):
+                            focus = "journal"
+                            journal_selected = journal_top+my-split-2
+                    elif buttons & (getattr(curses, "BUTTON4_PRESSED", 0) | getattr(curses, "BUTTON5_PRESSED", 0)):
+                        delta = -3 if buttons & getattr(curses, "BUTTON4_PRESSED", 0) else 3
+                        if my < split:
+                            selected += delta
+                        else:
+                            journal_selected += delta
                 except curses.error:
                     pass
     finally:
