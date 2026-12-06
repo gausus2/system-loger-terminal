@@ -186,10 +186,11 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                 context_result.put((generation, None, None, cursor, stamp, str(exc)))
         threading.Thread(target=worker, daemon=True).start()
 
-    def jump_graph(first, last, group):
+    def jump_graph(first, last, group, mouse=False):
         nonlocal graph_index, graph_group, journal_note
-        found = graph_view.target(graph_data, first, last, group)
+        found = (graph_view.click_target if mouse else graph_view.target)(graph_data, first, last, group)
         if found is None:
+            graph_index, graph_group = first, group
             journal_note = "No matching journal entry in this interval"
         else:
             target, graph_index, graph_group = found
@@ -418,7 +419,7 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                                 if hit is None:
                                     hit = next((item for item in graph_hits if item[0]<=my<item[1] and item[2]<=mx<item[3]), None)
                                 if hit:
-                                    jump_graph(hit[4],hit[5],hit[6])
+                                    jump_graph(hit[4],hit[5],hit[6], mouse=True)
                             elif 1 <= my and top+my-1 < len(rows):
                                 selected = top+my-1
                                 if rows[selected][2]:

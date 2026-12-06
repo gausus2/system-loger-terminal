@@ -47,6 +47,9 @@ def draw(win, palette, put, height, data, selected, group, focused):
         x2 = left+int((col+1)*slot)
         bar = max(1,x2-x1-1)
         cells = min(graph_h, max(1, math.ceil((e+y)*graph_h/peak))) if e+y else 0
+        # Both severities must remain visible even in very small bars.
+        if e and y and graph_h >= 2:
+            cells = max(2, cells)
         e_cells = min(cells, max(1,round(cells*e/(e+y)))) if e else 0
         if e and y and cells >= 2:
             e_cells = min(cells-1,e_cells)
@@ -61,7 +64,9 @@ def draw(win, palette, put, height, data, selected, group, focused):
             hits.append((bottom+1,bottom+2,x1,x2,a,b,"boot"))
         if a <= selected < b and focused:
             put(win,bottom,x1,"^"*bar,palette.get("function_key",curses.A_BOLD))
-        hits.append((2,bottom+1,x1,x2,a,b,None))
+        # Clicking anywhere in a single-severity column selects that severity.
+        fallback = 3 if e and not y else 4 if y and not e else None
+        hits.append((2,bottom+1,x1,x2,a,b,fallback))
     put(win,bottom+1,0,"Boot",palette.get("success",0))
     first = stamp(start,"%d/%m %H:%M")
     last = stamp(end,"%d/%m %H:%M")
@@ -84,3 +89,12 @@ def target(data, first, last, group):
     choices = [(targets[("graph",i,g)],i,g) for i in range(first,last)
                for g in groups if ("graph",i,g) in targets]
     return min(choices,key=lambda item:item[0][0]) if choices else None
+
+
+def click_target(data, first, last, group):
+    found = target(data, first, last, group)
+    if found is None and group in (3, 4):
+        # A rounded or tiny column must not prevent reaching its only entry.
+        found = target(data, first, last, None)
+    return found
+
