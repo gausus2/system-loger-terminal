@@ -42,16 +42,16 @@ def draw(win, palette, put, height, data, selected, group, focused):
         put(win,y,0,str(value).rjust(7),palette.get("timestamp",0))
         put(win,y,left,"-"*width,curses.A_DIM)
     hits = []
-    for col,(a,b,e,y,boot) in enumerate(values):
+    for col,(a,b,e,warnings,boot) in enumerate(values):
         x1 = left+int(col*slot)
         x2 = left+int((col+1)*slot)
         bar = max(1,x2-x1-1)
-        cells = min(graph_h, max(1, math.ceil((e+y)*graph_h/peak))) if e+y else 0
+        cells = min(graph_h, max(1, math.ceil((e+warnings)*graph_h/peak))) if e+warnings else 0
         # Both severities must remain visible even in very small bars.
-        if e and y and graph_h >= 2:
+        if e and warnings and graph_h >= 2:
             cells = max(2, cells)
-        e_cells = min(cells, max(1,round(cells*e/(e+y)))) if e else 0
-        if e and y and cells >= 2:
+        e_cells = min(cells, max(1,round(cells*e/(e+warnings)))) if e else 0
+        if e and warnings and cells >= 2:
             e_cells = min(cells-1,e_cells)
         for k in range(cells):
             row = bottom-1-k
@@ -65,7 +65,7 @@ def draw(win, palette, put, height, data, selected, group, focused):
         if a <= selected < b and focused:
             put(win,bottom,x1,"^"*bar,palette.get("function_key",curses.A_BOLD))
         # Clicking anywhere in a single-severity column selects that severity.
-        fallback = 3 if e and not y else 4 if y and not e else None
+        fallback = 3 if e and not warnings else 4 if warnings and not e else None
         hits.append((2,bottom+1,x1,x2,a,b,fallback))
     put(win,bottom+1,0,"Boot",palette.get("success",0))
     first = stamp(start,"%d/%m %H:%M")
@@ -86,15 +86,17 @@ def target(data, first, last, group):
         return None
     targets = data[-1]
     groups = (3,4) if group is None else (group,)
+    if group in (3,4):
+        bins = data[4][3]
+        present = {3 if p <= 3 else 4 for bucket in bins[first:last]
+                   for (p, _, _), count in bucket.items() if count and p <= 4}
+        if len(present) == 1:
+            groups = tuple(present)
     choices = [(targets[("graph",i,g)],i,g) for i in range(first,last)
                for g in groups if ("graph",i,g) in targets]
     return min(choices,key=lambda item:item[0][0]) if choices else None
 
 
 def click_target(data, first, last, group):
-    found = target(data, first, last, group)
-    if found is None and group in (3, 4):
-        # A rounded or tiny column must not prevent reaching its only entry.
-        found = target(data, first, last, None)
-    return found
+    return target(data, first, last, group)
 

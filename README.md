@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.49** — small graph bar selection.
+Version **0.1.50** — consistent timeline cursor selection.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,10 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.50
+
+- Graph cursor collection now happens alongside event counting, with the same event timestamp and effective severity. Single-severity intervals automatically select their actual severity even if the previous selection was a different series. Mixed intervals retain exact severity selection. Graph-only changes; F9 rescans missing cursor data.
 
 ## 0.1.49
 

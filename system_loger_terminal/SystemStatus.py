@@ -72,12 +72,6 @@ def scan(connection, period, namespace, custom_since=None, user_mode=False, user
                 if stamp is not None and isinstance(item.get('__CURSOR'), str):
                     keys = [('priority', level)]
                     if level <= 4:
-                        group = 3 if level <= 3 else 4
-                        second = (int(seconds), group)
-                        previous = graph_targets.get(second)
-                        if previous is None or stamp < previous[0]:
-                            graph_targets[second] = (stamp, item['__CURSOR'])
-                    if level <= 4:
                         source = display_sender(item)
                         message = message_text(item.get('MESSAGE', ''))
                         keys.extend([('source', level, source), ('message', level, source, message)])
@@ -94,7 +88,14 @@ def scan(connection, period, namespace, custom_since=None, user_mode=False, user
                     senders[(level, sender)] += 1
                     if stamp is None:
                         continue
-                    events[(int(seconds), key)] += 1
+                    event_key = (int(seconds), key)
+                    events[event_key] += 1
+                    cursor = item.get("__CURSOR")
+                    if isinstance(cursor, str) and cursor:
+                        group_key = (event_key[0], 3 if level <= 3 else 4)
+                        previous = graph_targets.get(group_key)
+                        if previous is None or stamp < previous[0]:
+                            graph_targets[group_key] = (stamp, cursor)
                     first, last = occurrences.get(key, (stamp, stamp))
                     occurrences[key] = (min(first, stamp), max(last, stamp))
             except (ValueError, TypeError, KeyError):

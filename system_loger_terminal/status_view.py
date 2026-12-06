@@ -191,7 +191,7 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
         found = (graph_view.click_target if mouse else graph_view.target)(graph_data, first, last, group)
         if found is None:
             graph_index, graph_group = first, group
-            journal_note = "No matching journal entry in this interval"
+            journal_note = "No matching cursor in this interval (F9 Scan to refresh)"
         else:
             target, graph_index, graph_group = found
             jump_target(target)
