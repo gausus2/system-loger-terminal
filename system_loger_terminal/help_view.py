@@ -49,6 +49,7 @@ SECTIONS = (
         ("Shift+S", "System Status"),
         ("Shift+Y", "User Status"),
         ("Shift+U", "Select units (search / multi-select)"),
+        ("Shift+B", "Boot filter: All / 0 / -1 / -2 / -3"),
         ("Shift+G", "Journal graph / report toggle"),
         ("Graph: arrows", "Select interval / severity"),
         ("Graph: Enter", "Jump to matching journal entry"),

@@ -37,7 +37,7 @@ def parse_entry(item):
     return Entry(stamp, effective_priority(item), clean(display_sender(item)),
                  clean(message_text(item.get("MESSAGE", "")).replace("\n", " ⏎ ")), unit, item.get("__CURSOR"))
 
-def read_journal(count=1000, first=False, priority=None, since='', until='', namespace='Default', units=()):
+def read_journal(count=1000, first=False, priority=None, since='', until='', namespace='Default', units=(), boot='All'):
     cmd = ["journalctl", "--system", "--no-pager", "--output=json"]
     if namespace != "Default":
         cmd.append("--namespace=" + namespace)
@@ -48,6 +48,8 @@ def read_journal(count=1000, first=False, priority=None, since='', until='', nam
     if priority is not None:
         cmd.append("--priority=" + priority)
     cmd.extend("--unit=" + name for name in units)
+    if boot != "All":
+        cmd.append("--boot=" + boot)
     if count is not None:
         cmd.append("--lines=" + ("+" if first else "") + str(count))
     rows = []
@@ -67,7 +69,7 @@ def counts(rows):
     tally = Counter(row.priority for row in rows)
     return tuple(tally[p] for p in range(6))
 
-def read_context(cursor, namespace='Default', radius=100, user_mode=False, user_uid=None):
+def read_context(cursor, namespace='Default', radius=100, user_mode=False, user_uid=None, boot='All'):
     """Bounded journal context around an exact entry, in chronological order."""
     cmd = ["journalctl", "--no-pager", "--all", "--output=json"]
     if not user_mode:
@@ -76,6 +78,8 @@ def read_context(cursor, namespace='Default', radius=100, user_mode=False, user_
         cmd.append("_UID=" + str(user_uid))
     if namespace != "Default":
         cmd.append("--namespace=" + namespace)
+    if boot != "All":
+        cmd.append("--boot=" + boot)
     def collect(reverse):
         # Reverse output takes an unsigned limit; forward output needs +N.
         limit = str(radius+1)
@@ -106,7 +110,7 @@ def read_context(cursor, namespace='Default', radius=100, user_mode=False, user_
     index = next(i for i, row in enumerate(combined) if row.cursor == cursor)
     return combined, index
 
-def count_journal(priority=None, since='', until='', namespace='Default', units=()):
+def count_journal(priority=None, since='', until='', namespace='Default', units=(), boot='All'):
     """Count matching journal records without loading message payloads into RAM."""
     cmd = ["journalctl", "--system", "--no-pager", "--output=json",
            "--output-fields=__CURSOR", "--quiet"]
@@ -119,6 +123,8 @@ def count_journal(priority=None, since='', until='', namespace='Default', units=
     if priority is not None:
         cmd.append("--priority=" + priority)
     cmd.extend("--unit=" + name for name in units)
+    if boot != "All":
+        cmd.append("--boot=" + boot)
     with stream(None, cmd, timeout=120) as (lines, state):
         total = sum(1 for line in lines if line.startswith("{"))
     return total

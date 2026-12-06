@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.52** — unit-filtered journal graph.
+Version **0.1.53** — boot selection.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,11 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.53
+
+- Shift+B / Boot top button / F1 Boot selects All, 0 (current boot), -1, -2 or -3 using native journalctl boot filtering. Boot is retained alongside unit, time, level and line selection, including total count and refresh. Graph, System Status and User Status inherit the boot filter; explicit boot selection takes precedence over the status period's Current boot option. Cursor context respects the boot filter. Follow is disabled for previous boots.
+- Only retained boots can be read; unavailable boot queries report journalctl's error and preserve the previous main view. Stable 0.1.50 is unchanged.
 
 ## 0.1.52
 

@@ -90,7 +90,7 @@ def report_lines(data, period, user_mode=False, user_label='All users'):
     return rows
 
 def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
-         initial_rows=(), initial_selected=0, paint_entry=None, unit_info=None, user_mode=False, graph_mode=False, units=()):
+         initial_rows=(), initial_selected=0, paint_entry=None, unit_info=None, user_mode=False, graph_mode=False, units=(), boot='All'):
     """Split report and journal context; return the selected context on exit."""
     period_index = 2
     period = PERIOD_OPTIONS[period_index][0]
@@ -144,7 +144,7 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
         selected_units = units if graph_mode and not user_mode else ()
         def worker():
             try:
-                data = SystemStatus.scan(None, selected_period, namespace, selected_custom, user_mode, selected_uid, selected_units)
+                data = SystemStatus.scan(None, selected_period, namespace, selected_custom, user_mode, selected_uid, selected_units, boot)
                 result.put((data, None))
             except Exception as exc:
                 result.put((None, str(exc)))
@@ -181,7 +181,7 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
         journal_note = "Loading journal context..."
         def worker():
             try:
-                entries, index = read_context(cursor, namespace, user_mode=user_mode, user_uid=selected_uid)
+                entries, index = read_context(cursor, namespace, user_mode=user_mode, user_uid=selected_uid, boot=boot)
                 context_result.put((generation, entries, index, cursor, stamp, None))
             except Exception as exc:
                 context_result.put((generation, None, None, cursor, stamp, str(exc)))
@@ -257,7 +257,7 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
             status_bar = palette.get("namespace_active", palette["bar"]) if focus == "status" else palette["bar"]
             fill(win, 0, status_bar)
             unit_label = (" | Unit: " + (units[0] if len(units) == 1 else f"{len(units)} selected")) if graph_mode and units and not user_mode else ""
-            put(win, 0, 0, ("[>] " if focus == "status" else "    ") + (title + " Graph" if graph_mode else title) + " | " + namespace + " | " + (user_label + " | " if user_mode else "") + period + " | " + note + unit_label, status_bar)
+            put(win, 0, 0, ("[>] " if focus == "status" else "    ") + (title + " Graph" if graph_mode else title) + " | " + namespace + " | " + (user_label + " | " if user_mode else "") + period + " | Boot: " + boot + " | " + note + unit_label, status_bar)
             if graph_mode:
                 graph_hits = graph_view.draw(win, palette, put, split, graph_data, graph_index, graph_group, focus == "status")
             else:

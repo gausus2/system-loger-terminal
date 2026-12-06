@@ -340,6 +340,7 @@ def run(win):
     time_mode = (0, "", "", "All")
     namespace = "Default"
     units = ()
+    boot = "All"
     follow = False
     next_refresh = 0.0
     follow_checked = ''
@@ -358,7 +359,7 @@ def run(win):
     range_base = set()
     copy_note = ""
 
-    def request_count(count, priority, active_time, active_namespace, loaded, active_units):
+    def request_count(count, priority, active_time, active_namespace, loaded, active_units, active_boot):
         nonlocal count_generation, total_entries, count_pending, count_request
         count_generation += 1
         total_entries = None
@@ -368,7 +369,7 @@ def run(win):
             # No line limit was reached, so the loaded records are the total.
             total_entries = loaded
         else:
-            count_request = (count_generation, priority, active_time[1], active_time[2], active_namespace, active_units)
+            count_request = (count_generation, priority, active_time[1], active_time[2], active_namespace, active_units, active_boot)
             count_pending = True
 
     def poll_count():
@@ -383,11 +384,11 @@ def run(win):
                 count_pending = False
         # At most one scan at a time; replace queued requests with newest filters.
         if count_request is not None and (count_worker is None or not count_worker.is_alive()):
-            generation, priority, since, until, ns, active_units = count_request
+            generation, priority, since, until, ns, active_units, active_boot = count_request
             count_request = None
             def worker():
                 try:
-                    total = count_journal(priority, since, until, ns, active_units)
+                    total = count_journal(priority, since, until, ns, active_units, active_boot)
                 except Exception:
                     total = None
                 count_results.put((generation, total))
@@ -414,8 +415,8 @@ def run(win):
         flash_until = time.monotonic()+3.0
 
 
-    def refresh(requested=None, requested_level=None, requested_exact=None, requested_time=None, quiet=False, requested_namespace=None, requested_units=None):
-        nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode, exact_mode, time_mode, range_anchor, copy_note, namespace, follow_checked, status_context, units
+    def refresh(requested=None, requested_level=None, requested_exact=None, requested_time=None, quiet=False, requested_namespace=None, requested_units=None, requested_boot=None):
+        nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode, exact_mode, time_mode, range_anchor, copy_note, namespace, follow_checked, status_context, units, boot
         mode = line_mode if requested is None else requested
         label, count, first = LINE_OPTIONS[mode]
         level = level_mode if requested_level is None else requested_level
@@ -426,12 +427,13 @@ def run(win):
         active_time = time_mode if requested_time is None else requested_time
         active_namespace = namespace if requested_namespace is None else requested_namespace
         active_units = units if requested_units is None else requested_units
+        active_boot = boot if requested_boot is None else requested_boot
         if not quiet:
             win.erase()
             put(win, 0, 0, "Reading journal: " + label + " | " + level_label + "...")
             win.refresh()
         try:
-            new_rows, notice = read_journal(count, first, priority, active_time[1], active_time[2], active_namespace, active_units)
+            new_rows, notice = read_journal(count, first, priority, active_time[1], active_time[2], active_namespace, active_units, active_boot)
             status_context = ""
             line_mode = mode
             level_mode = level
@@ -439,10 +441,11 @@ def run(win):
             time_mode = active_time
             namespace = active_namespace
             units = active_units
+            boot = active_boot
             if not quiet:
-                request_count(count, priority, active_time, active_namespace, len(new_rows), active_units)
+                request_count(count, priority, active_time, active_namespace, len(new_rows), active_units, active_boot)
             elif count is None:
-                request_count(count, priority, active_time, active_namespace, len(new_rows), active_units)
+                request_count(count, priority, active_time, active_namespace, len(new_rows), active_units, active_boot)
             if quiet:
                 follow_checked = datetime.datetime.now().strftime('%H:%M:%S')
                 if new_rows == rows:
@@ -583,11 +586,11 @@ def run(win):
             put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()} | Follow: {'ON 5s ' + follow_checked if follow else 'OFF'} | Mouse: {'ON' if mouse_enabled else 'OFF'}", palette["bar"])
             namespace_end = draw_top_button(win, 0, "Tab", f"Namespace: {namespace} v", palette)
             x = namespace_end
-            shortcuts = (("S", "System Status"), ("Y", "User Status"), ("U", "Unit"), ("G", "Graph"))
-            if w-x < 85:
+            shortcuts = (("S", "System Status"), ("Y", "User Status"), ("U", "Unit"), ("B", "Boot: "+boot), ("G", "Graph"))
+            if w-x < 100:
                 shortcuts = (("S", "System"), ("Y", "User"), ("U", "Unit"), ("G", "Graph"))
-            if w-x < 42:
-                shortcuts = (("S", ""), ("Y", ""), ("U", ""), ("G", ""))
+            if w-x < 58:
+                shortcuts = (("S", ""), ("Y", ""), ("U", ""), ("B", boot), ("G", ""))
             for shortcut, label in shortcuts:
                 x += 1
                 size = len(shortcut) + (len(label)+1 if label else 0) + 4
@@ -855,7 +858,7 @@ def run(win):
             follow = False
         if key in (9, ord("s")):
             select_namespace(dropdown=True)
-        elif key in (curses.KEY_F1, ord("S"), ord("Y"), ord("U"), ord("G")):
+        elif key in (curses.KEY_F1, ord("S"), ord("Y"), ord("U"), ord("G"), ord("B")):
             follow = False
             if key == ord("S"):
                 chosen = 0
@@ -865,15 +868,17 @@ def run(win):
                 chosen = 5
             elif key == ord("G"):
                 chosen = 4
+            elif key == ord("B"):
+                chosen = 6
             else:
-                options = (("System Status",), ("User Status",), ("Namespace",), ("Help",), ("Graph",), ("Unit",), ("Back",))
+                options = (("System Status",), ("User Status",), ("Namespace",), ("Help",), ("Graph",), ("Unit",), ("Boot",), ("Back",))
                 chosen = choice_menu(win, 0, palette, options, "F1 - Menu",
                                      curses.KEY_F1, "Enter Open | Esc Back")
             if chosen in (0, 1, 4):
                 position = status_view.show(win, palette, put, fill, choice_menu, time_input, namespace,
                                  rows, selected, paint_entry,
                                  lambda unit: unit_view.show(win, palette, put, fill, syntax, cell_width, unit, namespace),
-                                 user_mode=(chosen == 1), graph_mode=(chosen == 4), units=units)
+                                 user_mode=(chosen == 1), graph_mode=(chosen == 4), units=units, boot=boot)
                 if position is not None:
                     context_rows, index, new_offset, context_title = position
                     cursor_value = context_rows[index].cursor
@@ -906,6 +911,14 @@ def run(win):
                 result = unit_picker.show(win, palette, put, fill, namespace, units)
                 if result is not None:
                     refresh(requested_units=result)
+            elif chosen == 6:
+                options = (("All", "All"), ("0 - Current boot", "0"),
+                           ("-1 - Previous boot", "-1"), ("-2", "-2"), ("-3", "-3"))
+                current = next(i for i, item in enumerate(options) if item[1] == boot)
+                picked = choice_menu(win, current, palette, options, "Boot filter", ord("B"),
+                                     "Select retained boot | All clears boot filter")
+                if picked is not None:
+                    refresh(requested_boot=options[picked][1])
         elif key == curses.KEY_F2:
             requested = choice_menu(win, line_mode, palette, LINE_OPTIONS,
                                     "F2 - Lines", curses.KEY_F2, "All: may use substantial RAM")
@@ -949,6 +962,8 @@ def run(win):
         elif key == curses.KEY_F8:
             if follow:
                 follow = False
+            elif boot.startswith("-"):
+                search_note = "Follow is unavailable for previous boots"
             elif LINE_OPTIONS[line_mode][2] or time_mode[2]:
                 search_note = "Follow requires Last N or All, without a fixed end time"
             else:

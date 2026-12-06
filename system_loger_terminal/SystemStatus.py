@@ -18,7 +18,7 @@ def format_occurrence(bounds):
     return first if first == last else f"First: {first} | Last: {last}"
 
 
-def scan(connection, period, namespace, custom_since=None, user_mode=False, user_uid=None, units=()):
+def scan(connection, period, namespace, custom_since=None, user_mode=False, user_uid=None, units=(), boot='All'):
     cmd = ["journalctl", "--no-pager", "--all", "--output=json",
            "--output-fields=PRIORITY,MESSAGE,SYSLOG_IDENTIFIER,_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT,_COMM,SYSLOG_PID,_PID,UNIT,OBJECT_SYSTEMD_UNIT,_TRANSPORT,_BOOT_ID"]
     if not user_mode:
@@ -27,6 +27,8 @@ def scan(connection, period, namespace, custom_since=None, user_mode=False, user
     since = custom_since if custom_since is not None else PERIODS[period]
     if since:
         cmd.append("--since=" + since)
+    if boot != "All":
+        cmd.append("--boot=" + boot)
     elif period == "Current boot":
         cmd.append("--boot=0")
     if namespace != "Default":
