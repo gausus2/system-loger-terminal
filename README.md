@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.44** — severity, frequency and recency ordering.
+Version **0.1.45** — direct status shortcuts.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,10 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.45
+
+- Top filter bar shows [S System Status] and [U User Status] next to Namespace. Shift+S and Shift+U open the corresponding split view directly; click the buttons when Mouse ON. Labels shorten on narrow terminals. F1 menu and return-to-journal behavior remain unchanged. Lowercase s and Tab still open Namespace. Regex text entry retains normal uppercase typing.
 
 ## 0.1.44
 

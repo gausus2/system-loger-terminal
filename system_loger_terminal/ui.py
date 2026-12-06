@@ -68,6 +68,7 @@ HELP = [
     "Enter: Unit Info for current journal line",
     "Unit Info: F3 Edit / F4 Full Edit / F6 Restart (confirmation + sudo)",
     "F1: Menu (Namespace / System Status / User Status / Help)",
+    "Shift+S: System Status | Shift+U: User Status",
     "Tab / s: open Namespace dropdown (Esc closes)",
     "F10 or q: quit",
     "Press any key to return",
@@ -588,6 +589,7 @@ def run(win):
             win.erase()
         button_regions = []
         namespace_end = 0
+        status_buttons = []
         if h < 7 + int(split_status) + search_rows or w < 25:
             put(win, 0, 0, "Resize terminal (q quits)")
         else:
@@ -596,10 +598,26 @@ def run(win):
             namespace_button = f"[ Namespace: {namespace} v ]"
             namespace_end = min(w-1, len(namespace_button))
             put(win, 1, 0, namespace_button, palette.get("namespace", curses.A_BOLD))
+            x = namespace_end
+            # Keep the two status actions visible before the filter details.
+            shortcuts = (("S", "System Status"), ("U", "User Status"))
+            if w-x < 68:
+                shortcuts = (("S", "System"), ("U", "User"))
+            if w-x < 25:
+                shortcuts = (("S", ""), ("U", ""))
+            for shortcut, label in shortcuts:
+                button = "[" + shortcut + (" " + label if label else "") + "]"
+                x += 1
+                if x+len(button) > w-1:
+                    break
+                put(win, 1, x, button, palette.get("namespace", curses.A_BOLD))
+                put(win, 1, x+1, shortcut, palette.get("function_key", curses.A_BOLD))
+                status_buttons.append((x, x+len(button), ord(shortcut)))
+                x += len(button)
             if status_context:
-                put(win, 1, namespace_end, f" [Tab] | Status Context: {status_context} | Entries: {len(rows):,} | F9 Restore filters")
+                put(win, 1, x, f" | Status Context: {status_context} | Entries: {len(rows):,} | F9 Restore filters")
             else:
-                put(win, 1, namespace_end, f" [Tab] | System | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,} | Time: {time_mode[3]}")
+                put(win, 1, x, f" | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,} | Time: {time_mode[3]}")
             fill(win, 2, palette["bar"])
             put(win, 2, 0, HEADER, palette["bar"], offset)
             if partial:
@@ -701,6 +719,11 @@ def run(win):
             left = buttons & (curses.BUTTON1_PRESSED | curses.BUTTON1_CLICKED)
             if left and my == 1 and 0 <= mx < namespace_end:
                 key = 9
+            elif left and my == 1 and any(lo <= mx < hi for lo, hi, k in status_buttons):
+                key = next(k for lo, hi, k in status_buttons if lo <= mx < hi)
+                if editing:
+                    editing = False
+                    search_error = ""
             elif left and my == footer_y:
                 key = next((k for lo, hi, k in button_regions if lo <= mx < hi), -1)
                 if key == -1:
@@ -831,11 +854,16 @@ def run(win):
             follow = False
         if key in (9, ord("s")):
             select_namespace(dropdown=True)
-        elif key == curses.KEY_F1:
+        elif key in (curses.KEY_F1, ord("S"), ord("U")):
             follow = False
-            options = (("System Status",), ("User Status",), ("Namespace",), ("Help",), ("Back",))
-            chosen = choice_menu(win, 0, palette, options, "F1 - Menu",
-                                 curses.KEY_F1, "Enter Open | Esc Back")
+            if key == ord("S"):
+                chosen = 0
+            elif key == ord("U"):
+                chosen = 1
+            else:
+                options = (("System Status",), ("User Status",), ("Namespace",), ("Help",), ("Back",))
+                chosen = choice_menu(win, 0, palette, options, "F1 - Menu",
+                                     curses.KEY_F1, "Enter Open | Esc Back")
             if chosen in (0, 1):
                 position = status_view.show(win, palette, put, fill, choice_menu, time_input, namespace,
                                  rows, selected, paint_entry,
