@@ -73,8 +73,10 @@ def report_lines(data, period, user_mode=False, user_label='All users'):
     for (p, sender), count in senders.most_common(20):
         line(f"{count:>8,}  {levels[p]:6}  {sender}", p, ("source", p, sender))
     line()
-    line("TOP 30 REPEATED ERROR / WARNING MESSAGES (local time)")
-    for (p, sender, msg), count in repeated.most_common(30):
+    line("TOP 30 REPEATED MESSAGES: EMERG / ALERT / CRIT / ERROR / WARN (local time)")
+    # Urgent messages take precedence over frequent lower-severity messages.
+    ranked = sorted(repeated.items(), key=lambda item: (item[0][0] if item[0][0] < 3 else 3, -item[1]))
+    for (p, sender, msg), count in ranked[:30]:
         line(f"{count:>8,}  {levels[p]:6}  {sender}: {msg.replace(chr(10), ' / ')}", p, ("message", p, sender, msg))
         line(" " * 18 + SystemStatus.format_occurrence(occurrences.get((p, sender, msg))), p, ("message", p, sender, msg))
     line()
