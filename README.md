@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.28** — explicit F-key labels.
+Version **0.1.29** — severity navigation shortcuts.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,12 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.29
+
+- Use e/E for next/previous error (including higher severity), w/W for warning and n/N for notice. Lowercase moves forward; uppercase moves backward.
+- Regex match navigation moves to f/F to avoid a shortcut conflict. Help, search hints and the keyboard reference are updated.
+- The journal status row displays a compact navigation hint after the priority counters, with a shorter variant on narrow terminals.
 
 ## 0.1.28
 
@@ -196,7 +202,7 @@ Local system journal, latest 1000 entries, severity colors (including WARP embed
 | Home / End | First / last |
 | e / E | Next / previous error or higher severity |
 | w / W | Next / previous warning |
-| i / I | Next / previous notice |
+| n / N | Next / previous notice |
 | F1 | Menu |
 | F2 | Lines |
 | F3 | Level |
@@ -207,7 +213,7 @@ Local system journal, latest 1000 entries, severity colors (including WARP embed
 | F9 / r | Refresh |
 | F7 / Ctrl+F | Regex search |
 | F8 | Follow |
-| n / N | Next / previous match |
+| f / F | Next / previous match |
 | Esc | Clear search |
 | F6 | Time |
 | F10 / q | Quit |

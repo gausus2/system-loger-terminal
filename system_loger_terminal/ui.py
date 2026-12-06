@@ -47,7 +47,7 @@ HELP = [
     "Page Up / Down: page         Home / End: first / last",
     "e / E: next / previous error (EMERG through ERROR)",
     "w / W: next / previous warning",
-    "i / I: next / previous notice",
+    "n / N: next / previous notice",
     "Mouse default: native terminal text selection and copy",
     "Mouse ON: wheel scroll | Left click: mark/unmark line",
     "Mouse: click function buttons | Shift+drag: terminal text selection",
@@ -56,7 +56,7 @@ HELP = [
     "F3: priority threshold; INFO/DEBUG exact only",
     "F4: filter one exact level (All clears level filter)",
     "F7 / Ctrl+F: inline regex search (smart case)",
-    "n / N: next / previous match (wrap around)",
+    "f / F: next / previous match (wrap around)",
     "Space: toggle line mark | Shift+Up/Down: mark range",
     "F5 or c: copy complete marked lines to clipboard",
     "Esc: clear marks first, then search highlighting",
@@ -179,7 +179,7 @@ def jump(rows, index, key):
     step = 1 if key.islower() else -1
     for i in range(index + step, len(rows) if step > 0 else -1, step):
         p = rows[i].priority
-        if (target == "e" and p <= 3) or (target == "w" and p == 4) or (target == "i" and p == 5):
+        if (target == "e" and p <= 3) or (target == "w" and p == 4) or (target == "n" and p == 5):
             return i
     return index
 
@@ -577,6 +577,10 @@ def run(win):
                 if p < 5 and not (split_status and p == 2):
                     put(win, status_y, x, " | ")
                     x += 3
+            hint = "  |  Use keys: e/E Error, w/W Warn, n/N Notice (Next/Prev)"
+            if w-x-1 < len(hint):
+                hint = "  |  e/E Error  w/W Warn  n/N Notice"
+            put(win, status_y, x, hint, palette.get("timestamp", 0))
             footer_attr = palette.get("function_label", palette["menu"])
             fill(win, footer_y, footer_attr)
             labels = ("Menu", "Lines", "Level", "Filter", "Copy", "Time", "Regex",
@@ -613,7 +617,7 @@ def run(win):
                         pass
                 else:
                     current_hit = bisect.bisect_left(hit_rows, selected)+1 if selected in hits else 0
-                    text = copy_note or search_note or (f"Regex: {query} | Match {current_hit}/{len(hit_rows)} | n Next | N Prev | Esc Clear" if query else notice)
+                    text = copy_note or search_note or (f"Regex: {query} | Match {current_hit}/{len(hit_rows)} | f Next | F Prev | Esc Clear" if query else notice)
                     put(win, y, 0, text, palette.get("search_off", 0))
         try:
             curses.curs_set(1 if editing else 0)
@@ -761,7 +765,7 @@ def run(win):
             continue
         if key in (curses.KEY_F2, curses.KEY_F3, curses.KEY_F4, curses.KEY_F6,
                    curses.KEY_UP, curses.KEY_DOWN, curses.KEY_PPAGE, curses.KEY_NPAGE,
-                   curses.KEY_HOME, curses.KEY_MOUSE, *map(ord, "eEwWiI")):
+                   curses.KEY_HOME, curses.KEY_MOUSE, *map(ord, "eEwWnN")):
             follow = False
         if key in (9, ord("s")):
             select_namespace(dropdown=True)
@@ -804,10 +808,10 @@ def run(win):
             copy_note = ""
             editing, draft, cursor = True, query, len(query)
             search_error = ""
-        elif key in (ord("n"), ord("N")) and hit_rows:
+        elif key in (ord("f"), ord("F")) and hit_rows:
             follow = False
             search_note = ""
-            if key == ord("n"):
+            if key == ord("f"):
                 pos = bisect.bisect_right(hit_rows, selected) % len(hit_rows)
             else:
                 pos = (bisect.bisect_left(hit_rows, selected)-1) % len(hit_rows)
@@ -854,5 +858,5 @@ def run(win):
             offset = max(0, offset-8)
         elif key == curses.KEY_RIGHT:
             offset += 8
-        elif key in map(ord, "eEwWiI"):
+        elif key in map(ord, "eEwWnN"):
             selected = jump(rows, selected, chr(key))
