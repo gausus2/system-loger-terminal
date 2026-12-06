@@ -66,6 +66,10 @@ def init():
     result["function_key"] = pair(nearest("#e8c46d", curses.COLOR_YELLOW), footer_bg, curses.A_BOLD)
     result["function_label"] = pair(nearest("#c0c0c0", curses.COLOR_WHITE), footer_bg)
     result["function_alt"] = pair(nearest("#c0c0c0", curses.COLOR_WHITE), nearest("#383838", curses.COLOR_BLACK))
+    result["top_button"] = pair(nearest("#dddddd", curses.COLOR_WHITE), footer_bg, curses.A_BOLD) | curses.A_BOLD
+    result["top_border"] = pair(nearest("#777777", curses.COLOR_WHITE), footer_bg)
+    result["context_label"] = pair(nearest("#81c7ce", curses.COLOR_CYAN)) | curses.A_BOLD
+    result["context_value"] = pair(nearest("#79d88b", curses.COLOR_GREEN)) | curses.A_BOLD
     # Log key=value field names must not inherit the function-key background.
     result["key"] = curses.A_NORMAL
     result["menu"] = pair(0, 6, curses.A_REVERSE)

@@ -106,6 +106,19 @@ def put(win, y, x, text, attr=0, offset=0):
     except curses.error:
         pass
 
+def draw_top_button(win, x, shortcut, label, palette, active=False):
+    """Single-row button with gray bracket edges and MC-style shortcut."""
+    text = "[ " + shortcut + (" " + label if label else "") + " ]"
+    attr = palette.get("namespace_active", curses.A_REVERSE) if active else palette.get("top_button", curses.A_BOLD)
+    edge = attr if active else palette.get("top_border", 0)
+    key = attr if active else palette.get("function_key", curses.A_BOLD)
+    put(win, 1, x, text, attr)
+    put(win, 1, x, "[", edge)
+    put(win, 1, x+len(text)-1, "]", edge)
+    put(win, 1, x+2, shortcut, key)
+    return min(win.getmaxyx()[1]-1, x+len(text))
+
+
 def fill(win, y, attr):
     """Paint an entire row, even beyond the end of the message."""
     h, w = win.getmaxyx()
@@ -494,8 +507,7 @@ def run(win):
             # A dropdown attached to the first filter, leaving the journal visible.
             visible = min(len(names), h-5)
             width = min(w, max(24, max(len(name) for name in names)+8))
-            put(win, 1, 0, f"[ Namespace: {namespace} v ]",
-                palette.get("namespace_active", curses.A_REVERSE | curses.A_BOLD))
+            draw_top_button(win, 0, "Tab", f"Namespace: {namespace} v", palette, active=True)
             win.refresh()
             popup = curses.newwin(visible+2, width, 2, 0)
             popup.bkgdset(" ", palette.get("namespace_item", 0))
@@ -595,29 +607,41 @@ def run(win):
         else:
             fill(win, 0, palette["bar"])
             put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()} | Follow: {'ON 5s ' + follow_checked if follow else 'OFF'} | Mouse: {'ON' if mouse_enabled else 'OFF'}", palette["bar"])
-            namespace_button = f"[ Namespace: {namespace} v ]"
-            namespace_end = min(w-1, len(namespace_button))
-            put(win, 1, 0, namespace_button, palette.get("namespace", curses.A_BOLD))
+            namespace_end = draw_top_button(win, 0, "Tab", f"Namespace: {namespace} v", palette)
             x = namespace_end
-            # Keep the two status actions visible before the filter details.
             shortcuts = (("S", "System Status"), ("U", "User Status"))
             if w-x < 68:
                 shortcuts = (("S", "System"), ("U", "User"))
             if w-x < 25:
                 shortcuts = (("S", ""), ("U", ""))
             for shortcut, label in shortcuts:
-                button = "[" + shortcut + (" " + label if label else "") + "]"
                 x += 1
-                if x+len(button) > w-1:
+                size = len(shortcut) + (len(label)+1 if label else 0) + 4
+                if x+size > w-1:
                     break
-                put(win, 1, x, button, palette.get("namespace", curses.A_BOLD))
-                put(win, 1, x+1, shortcut, palette.get("function_key", curses.A_BOLD))
-                status_buttons.append((x, x+len(button), ord(shortcut)))
-                x += len(button)
+                end = draw_top_button(win, x, shortcut, label, palette)
+                status_buttons.append((x, end, ord(shortcut)))
+                x = end
+            def header_part(value, style=None):
+                nonlocal x
+                put(win, 1, x, value, palette.get(style, 0) if style else 0)
+                x += len(value)
             if status_context:
-                put(win, 1, x, f" | Status Context: {status_context} | Entries: {len(rows):,} | F9 Restore filters")
+                header_part(" | Status Context: ", "context_label")
+                header_part(status_context, "context_value")
+                header_part(" | Entries: ", "timestamp")
+                header_part(f"{len(rows):,}", "number")
+                header_part(" | F9", "warning")
+                header_part(" Restore filters", "timestamp")
             else:
-                put(win, 1, x, f" | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,} | Time: {time_mode[3]}")
+                header_part(" | ")
+                header_part(LINE_OPTIONS[line_mode][0], "context_value")
+                header_part(f" | {'Filter Level' if exact_mode else 'Level'}: ", "timestamp")
+                header_part(LEVEL_OPTIONS[level_mode][0], "context_label")
+                header_part(" | Entries: ", "timestamp")
+                header_part(f"{len(rows):,}", "number")
+                header_part(" | Time: ", "timestamp")
+                header_part(time_mode[3], "context_label")
             fill(win, 2, palette["bar"])
             put(win, 2, 0, HEADER, palette["bar"], offset)
             if partial:

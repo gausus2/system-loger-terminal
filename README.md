@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.45** — direct status shortcuts.
+Version **0.1.46** — MC-style top buttons and colored filter details.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,11 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.46
+
+- Top buttons use bold light-gray text, yellow shortcuts, dark-gray backgrounds and gray bracket edges to simulate a single-row border. Tab is shown on the Namespace button; the open dropdown retains its green active style.
+- Status Context and normal filter details use cyan labels, green context/mode values, blue entry counts and a yellow F9 restore hint. Existing keyboard and mouse actions remain unchanged.
 
 ## 0.1.45
 
