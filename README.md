@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.51** — searchable multi-unit filter.
+Version **0.1.52** — unit-filtered journal graph.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,11 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.52
+
+- Graph uses the selected system units via native journalctl `--unit=` filters. The graph header displays the selected unit or number of units. F2 period and F9 scan retain the unit filter. With no selection the graph remains namespace-wide. Graph cursor targets are calculated from the filtered records; surrounding journal context can still include other units.
+- System Status and User Status reports remain namespace-wide as before. Switching between System Status report and Graph with an active unit selection triggers a new scan; without a unit filter the existing scan is reused. User Status graph retains its UID-based scope. Boot markers are based on the records available to the scan.
 
 ## 0.1.51
 

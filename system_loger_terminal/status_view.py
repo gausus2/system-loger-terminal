@@ -90,7 +90,7 @@ def report_lines(data, period, user_mode=False, user_label='All users'):
     return rows
 
 def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
-         initial_rows=(), initial_selected=0, paint_entry=None, unit_info=None, user_mode=False, graph_mode=False):
+         initial_rows=(), initial_selected=0, paint_entry=None, unit_info=None, user_mode=False, graph_mode=False, units=()):
     """Split report and journal context; return the selected context on exit."""
     period_index = 2
     period = PERIOD_OPTIONS[period_index][0]
@@ -141,9 +141,10 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
         note = "Scanning " + period + "..."
         rows, top, offset, selected = [], 0, 0, 0
         selected_period, selected_custom, selected_uid = period, custom, user_uid
+        selected_units = units if graph_mode and not user_mode else ()
         def worker():
             try:
-                data = SystemStatus.scan(None, selected_period, namespace, selected_custom, user_mode, selected_uid)
+                data = SystemStatus.scan(None, selected_period, namespace, selected_custom, user_mode, selected_uid, selected_units)
                 result.put((data, None))
             except Exception as exc:
                 result.put((None, str(exc)))
@@ -255,7 +256,8 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                 journal_top = journal_selected-journal_page+1
             status_bar = palette.get("namespace_active", palette["bar"]) if focus == "status" else palette["bar"]
             fill(win, 0, status_bar)
-            put(win, 0, 0, ("[>] " if focus == "status" else "    ") + (title + " Graph" if graph_mode else title) + " | " + namespace + " | " + (user_label + " | " if user_mode else "") + period + " | " + note, status_bar)
+            unit_label = (" | Unit: " + (units[0] if len(units) == 1 else f"{len(units)} selected")) if graph_mode and units and not user_mode else ""
+            put(win, 0, 0, ("[>] " if focus == "status" else "    ") + (title + " Graph" if graph_mode else title) + " | " + namespace + " | " + (user_label + " | " if user_mode else "") + period + " | " + note + unit_label, status_bar)
             if graph_mode:
                 graph_hits = graph_view.draw(win, palette, put, split, graph_data, graph_index, graph_group, focus == "status")
             else:
@@ -325,8 +327,13 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
             if key in (27, ord("q"), curses.KEY_F1):
                 return exit_position()
             if key == ord("G"):
+                # Filtered graph and namespace-wide report need different scans.
+                if busy and units and not user_mode:
+                    continue
                 graph_mode = not graph_mode
                 focus = "status"
+                if units and not user_mode:
+                    start_scan()
             elif key == ord("m"):
                 try:
                     available, _ = curses.mousemask(0 if mouse_enabled else curses.ALL_MOUSE_EVENTS)

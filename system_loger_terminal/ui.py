@@ -873,7 +873,7 @@ def run(win):
                 position = status_view.show(win, palette, put, fill, choice_menu, time_input, namespace,
                                  rows, selected, paint_entry,
                                  lambda unit: unit_view.show(win, palette, put, fill, syntax, cell_width, unit, namespace),
-                                 user_mode=(chosen == 1), graph_mode=(chosen == 4))
+                                 user_mode=(chosen == 1), graph_mode=(chosen == 4), units=units)
                 if position is not None:
                     context_rows, index, new_offset, context_title = position
                     cursor_value = context_rows[index].cursor
