@@ -339,6 +339,7 @@ def run(win):
         pass
     rows, selected, top, offset = [], 0, 0, 0
     notice = ""
+    status_context = ""
     totals = (0,) * 6
     line_mode = 5  # Last 1000, as in earlier versions.
     level_mode = 0  # All priorities.
@@ -384,7 +385,7 @@ def run(win):
 
 
     def refresh(requested=None, requested_level=None, requested_exact=None, requested_time=None, quiet=False, requested_namespace=None):
-        nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode, exact_mode, time_mode, range_anchor, copy_note, namespace, follow_checked
+        nonlocal rows, selected, top, notice, totals, line_mode, offset, level_mode, exact_mode, time_mode, range_anchor, copy_note, namespace, follow_checked, status_context
         mode = line_mode if requested is None else requested
         label, count, first = LINE_OPTIONS[mode]
         level = level_mode if requested_level is None else requested_level
@@ -400,6 +401,7 @@ def run(win):
             win.refresh()
         try:
             new_rows, notice = read_journal(count, first, priority, active_time[1], active_time[2], active_namespace)
+            status_context = ""
             line_mode = mode
             level_mode = level
             exact_mode = exact
@@ -545,7 +547,10 @@ def run(win):
             namespace_button = f"[ Namespace: {namespace} v ]"
             namespace_end = min(w-1, len(namespace_button))
             put(win, 1, 0, namespace_button, palette.get("namespace", curses.A_BOLD))
-            put(win, 1, namespace_end, f" [Tab] | System | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,} | Time: {time_mode[3]}")
+            if status_context:
+                put(win, 1, namespace_end, f" [Tab] | Status Context: {status_context} | Entries: {len(rows):,} | F9 Restore filters")
+            else:
+                put(win, 1, namespace_end, f" [Tab] | System | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,} | Time: {time_mode[3]}")
             fill(win, 2, palette["bar"])
             put(win, 2, 0, HEADER, palette["bar"], offset)
             if partial:
@@ -776,10 +781,34 @@ def run(win):
             chosen = choice_menu(win, 0, palette, options, "F1 - Menu",
                                  curses.KEY_F1, "Enter Open | Esc Back")
             if chosen in (0, 1):
-                status_view.show(win, palette, put, fill, choice_menu, time_input, namespace,
+                position = status_view.show(win, palette, put, fill, choice_menu, time_input, namespace,
                                  rows, selected, paint_entry,
                                  lambda unit: unit_view.show(win, palette, put, fill, syntax, cell_width, unit, namespace),
                                  user_mode=(chosen == 1))
+                if position is not None:
+                    context_rows, index, new_offset, context_title = position
+                    cursor_value = context_rows[index].cursor
+                    existing = next((i for i, entry in enumerate(rows)
+                                     if cursor_value and entry.cursor == cursor_value), None)
+                    if existing is not None:
+                        selected = existing
+                    else:
+                        rows = list(context_rows)
+                        selected = index
+                        status_context = context_title
+                        totals = counts(rows)
+                        marked.clear()
+                        range_base.clear()
+                        range_anchor = None
+                        notice = ""
+                        copy_note = ""
+                        search_note = ""
+                        index_search()
+                    offset = new_offset
+                    top = max(0, selected-3)
+                    if rows:
+                        marked.add(selected)
+                    follow = False
             elif chosen == 2:
                 select_namespace()
             elif chosen == 3:

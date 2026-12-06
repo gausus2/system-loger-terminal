@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.40** — prioritize urgent messages in status reports.
+Version **0.1.41** — retain journal position after status view.
 
 An independent curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,11 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). Journal reading does not elevate privileges. Explicit service editing and restart invoke interactive sudo when not root.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.41
+
+- Esc from System Status or User Status after a successful jump returns to the currently selected journal message, using its exact cursor. The selected row is marked. If already in the main journal, the existing list and filters are preserved.
+- If outside the loaded main journal, transfer the bounded context already in memory, show Status Context in the header, and retain the previous filter settings for F9 or the next refresh. No additional journal read is needed on exit. Without a successful jump, keep the original position.
 
 ## 0.1.40
 

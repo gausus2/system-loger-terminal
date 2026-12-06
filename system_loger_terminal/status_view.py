@@ -89,7 +89,7 @@ def report_lines(data, period, user_mode=False, user_label='All users'):
 
 def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
          initial_rows=(), initial_selected=0, paint_entry=None, unit_info=None, user_mode=False):
-    """Split report and journal context; return without changing the main view."""
+    """Split report and journal context; return the selected context on exit."""
     period_index = 2
     period = PERIOD_OPTIONS[period_index][0]
     custom = None
@@ -118,6 +118,12 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
         mouse_enabled = bool(available)
     except curses.error:
         pass
+
+    def exit_position():
+        if not target_cursor or not journal_rows:
+            return None
+        index = max(0, min(journal_selected, len(journal_rows)-1))
+        return journal_rows, index, journal_offset, title
 
     def start_scan():
         nonlocal busy, note, rows, top, offset, selected
@@ -205,7 +211,7 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
                 win.refresh()
                 key = win.getch()
                 if key in (27, ord("q"), curses.KEY_F1):
-                    return
+                    return exit_position()
                 continue
             split = (h-2)//2
             page = split-1
@@ -289,7 +295,7 @@ def show(win, palette, put, fill, choice_menu, time_input, namespace='Default',
             key = win.getch()
             win.timeout(-1)
             if key in (27, ord("q"), curses.KEY_F1):
-                return
+                return exit_position()
             if key == ord("m"):
                 try:
                     available, _ = curses.mousemask(0 if mouse_enabled else curses.ALL_MOUSE_EVENTS)
