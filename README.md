@@ -1,6 +1,6 @@
 # System Loger Terminal
 
-Version **0.1.24** — consistent numeric and UUID highlighting.
+Version **0.1.25** — high-contrast namespace button.
 
 An independent read-only curses viewer for the systemd journal, inspired by htop and lnav. Designed for Ubuntu, Xubuntu, Debian and DietPi, including headless ARM systems. Python 3 standard library only.
 
@@ -16,6 +16,11 @@ system-loger-terminal
 Requires Python 3 (including curses), journalctl and a compatible terminal. Installation uses sudo if needed. Journal visibility depends on the current user's permissions (root or appropriate journal-reading group). The program never elevates privileges itself.
 
 Update with `git pull` and `bash install.sh`.
+
+## 0.1.25
+
+- Namespace uses a bracketed button with bold light-green text on black, and black text on green while its dropdown is open. The dropdown has a green border, black background and green selection; the current namespace retains its asterisk.
+- Existing Tab/s, Enter, Escape and optional mouse navigation are unchanged. Other colors and journal behavior are unchanged.
 
 ## 0.1.24
 

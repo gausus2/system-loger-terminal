@@ -442,7 +442,11 @@ def run(win):
             # A dropdown attached to the first filter, leaving the journal visible.
             visible = min(len(names), h-5)
             width = min(w, max(24, max(len(name) for name in names)+8))
+            put(win, 1, 0, f"[ Namespace: {namespace} v ]",
+                palette.get("namespace_active", curses.A_REVERSE | curses.A_BOLD))
+            win.refresh()
             popup = win.derwin(visible+2, width, 2, 0)
+            popup.bkgd(" ", palette.get("namespace_item", 0))
             choice = current
             first = 0
             chosen = None
@@ -453,10 +457,14 @@ def run(win):
                 elif choice >= first+visible:
                     first = choice-visible+1
                 popup.erase()
+                popup.attrset(palette.get("namespace", curses.A_BOLD))
                 popup.box()
+                popup.attrset(0)
                 for y, index in enumerate(range(first, min(len(names), first+visible)), 1):
                     label = ("* " if index == current else "  ") + names[index]
-                    attr = palette["selected"] if index == choice else palette.get("search_off", 0)
+                    attr = (palette.get("namespace_active", curses.A_REVERSE | curses.A_BOLD)
+                            if index == choice else palette.get("namespace", curses.A_BOLD)
+                            if index == current else palette.get("namespace_item", 0))
                     put(popup, y, 1, label.ljust(width-2), attr)
                 popup.refresh()
                 key = win.getch()
@@ -531,9 +539,9 @@ def run(win):
         else:
             fill(win, 0, palette["bar"])
             put(win, 0, 0, f"System Loger Terminal {__version__} | LOCAL: {socket.gethostname()} | Follow: {'ON 5s ' + follow_checked if follow else 'OFF'} | Mouse: {'ON' if mouse_enabled else 'OFF'}", palette["bar"])
-            namespace_button = f" Namespace: {namespace} v "
+            namespace_button = f"[ Namespace: {namespace} v ]"
             namespace_end = min(w-1, len(namespace_button))
-            put(win, 1, 0, namespace_button, palette["menu"] | curses.A_BOLD)
+            put(win, 1, 0, namespace_button, palette.get("namespace", curses.A_BOLD))
             put(win, 1, namespace_end, f" [Tab] | System | {LINE_OPTIONS[line_mode][0]} | {'Filter Level' if exact_mode else 'Level'}: {LEVEL_OPTIONS[level_mode][0]} | Entries: {len(rows):,} | Time: {time_mode[3]}")
             fill(win, 2, palette["bar"])
             put(win, 2, 0, HEADER, palette["bar"], offset)

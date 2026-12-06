@@ -66,6 +66,11 @@ def init():
     result["key"] = curses.A_NORMAL
     result["menu"] = pair(0, 6, curses.A_REVERSE)
     result["selected"] = curses.A_REVERSE
+    # Dedicated namespace control, independent of the function-key palette.
+    green = nearest("#79d88b", curses.COLOR_GREEN)
+    result["namespace"] = pair(green, curses.COLOR_BLACK, curses.A_BOLD) | curses.A_BOLD
+    result["namespace_active"] = pair(curses.COLOR_BLACK, green, curses.A_REVERSE) | curses.A_BOLD
+    result["namespace_item"] = pair(curses.COLOR_WHITE, curses.COLOR_BLACK)
     # Grayscale pulse with contrasting text; no changes to syntax colors.
     shades = (("#000000", 7, 0), ("#444444", 7, 0),
               ("#888888", 0, 7), ("#ffffff", 0, 7))
